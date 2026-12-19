@@ -706,3 +706,16 @@ body.viewing { overflow: hidden; }
 
 /* «Куда пойдём?» — кубик под «Где я» */
 .pick-btn { top: calc(var(--safe-t) + 120px); font-size: 22px; line-height: 1; }
+
+/* карточка места просторнее (20.12.2026): «Изменить» — значок в шапке, «Удалить» — внизу, шире отступы */
+.sheet.card .sheet-body { padding: 0 20px 28px; }
+.sheet.card .carousel { margin-bottom: 20px; }
+.sheet.card .hearts-card { margin-top: 20px; }
+.sheet.card .actions { margin-top: 20px; gap: 10px; }
+.sheet.card .btn-row { gap: 10px; }
+.sheet.card .section { margin-top: 28px; }
+.sheet.card .visit + .visit { margin-top: 10px; }
+.sheet.card .sheet-body > .note { margin-top: 20px; }
+.icon-btn { flex: none; width: 44px; min-height: 44px; height: 44px; padding: 0; justify-content: center; align-self: flex-start; }
+.icon-btn .ic { width: 22px; height: 22px; }
+.delete-place { display: flex; margin: 28px auto 0; min-height: 44px; font-size: 15px; background: transparent; }

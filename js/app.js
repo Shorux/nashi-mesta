@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219214247';
-import { buildStyle } from './map-style.js?v=20261219214247';
-import { parseLocation } from './links.js?v=20261219214247';
-import { compressImage } from './image.js?v=20261219214247';
+import { createStore, resetDemo } from './data.js?v=20261219214738';
+import { buildStyle } from './map-style.js?v=20261219214738';
+import { parseLocation } from './links.js?v=20261219214738';
+import { compressImage } from './image.js?v=20261219214738';
 
-const APP_V = '20261219214247'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219214738'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -756,6 +756,7 @@ async function openCard(id, { pick = false } = {}) {
         <h2 class="place-title" id="sheet-title">${esc(p.title)}</h2>
         <div class="tags">${tags}</div>
       </div>
+      <button type="button" class="btn tonal icon-btn" data-act="edit" aria-label="Изменить место">${icon('edit')}</button>
     </div>`;
   if (were) html += heartsCard(p);
   html += '<div class="actions">';
@@ -764,10 +765,6 @@ async function openCard(id, { pick = false } = {}) {
   html += `<div class="btn-row">
       <button class="btn tonal" data-act="route">${icon('route', 's')}Маршрут</button>
       <button class="btn tonal" data-act="taxi">${icon('taxi', 's')}Такси</button>
-    </div>
-    <div class="btn-row">
-      <button class="btn tonal" data-act="edit">${icon('edit', 's')}Изменить</button>
-      <button class="btn danger-text" data-act="delete">${icon('delete', 's')}Удалить</button>
     </div></div>`;
   if (were && p.visits.length) {
     html += `<div class="section"><div class="section-title">Визиты<span>${plural(p.visits.length, 'запись', 'записи', 'записей')}</span></div>`;
@@ -775,6 +772,7 @@ async function openCard(id, { pick = false } = {}) {
     html += '</div>';
   }
   if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
+  html += `<button class="btn danger-text delete-place" data-act="delete">${icon('delete', 's')}Удалить место</button>`;
   openSheet('card', html);
   $('#sheet').dataset.place = p.id;
 
