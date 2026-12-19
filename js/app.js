@@ -1,0 +1,1172 @@
+import { createStore, resetDemo } from './data.js';
+import { buildStyle } from './map-style.js';
+import { parseLocation } from './links.js';
+import { compressImage } from './image.js';
+
+/* ───────────── константы и состояние ───────────── */
+
+const PEOPLE = ['Шохрух', 'Шохида'];
+const KINDS = [
+  { e: '☕', t: 'Кафе' },
+  { e: '🍽', t: 'Еда' },
+  { e: '🎬', t: 'Кино' },
+  { e: '🌳', t: 'Парк' },
+  { e: '⛰', t: 'Горы' },
+  { e: '🛍', t: 'ТЦ' },
+  { e: '🎡', t: 'Развлечения' },
+  { e: '🏛', t: 'Музей' },
+  { e: '🏠', t: 'Дом' },
+  { e: '✨', t: 'Другое' },
+];
+const kindLabel = (e) => (KINDS.find((k) => k.e === e) || { t: 'Место' }).t;
+const CENTER = [69.2797, 41.3111];
+const MAX_PHOTOS = 5;
+const LONG_PRESS = 500;
+
+const params = new URLSearchParams(location.search);
+const store = createStore();
+const S = {
+  places: [],
+  who: localStorage.getItem('nm.who'),
+  view: 'map',
+  filter: { kind: 'all', emoji: null, special: false },
+  selected: null,
+  markers: new Map(),
+  draft: null, // { marker, lngLat }
+  move: null, // { place, marker, orig }
+  sheetKind: null,
+  map: null,
+};
+const variant = () => (params.get('map') || localStorage.getItem('nm.map') || 'b') === 'a' ? 'a' : 'b';
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id, cls = '') => `<svg class="ic ${cls}"><use href="#i-${id}"/></svg>`;
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const fmtDate = (iso, short = false) => {
+  if (!iso) return '';
+  const d = new Date(iso + 'T12:00:00');
+  const s = d.toLocaleDateString('ru-RU', short ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'long', year: 'numeric' });
+  return s.replace(/\s?г\.$/, '').replace('.', '');
+};
+const plural = (n, one, few, many) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return `${n} ${one}`;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} ${few}`;
+  return `${n} ${many}`;
+};
+const addedBy = (who) => (who === 'Шохида' ? 'добавила Шохида' : who === 'Шохрух' ? 'добавил Шохрух' : '');
+const face = (who) => (who === 'Шохида' ? '👧' : '👦');
+const lastVisit = (p) => (p.visits && p.visits[0]) || null;
+const isSafeUrl = (u) => /^https:\/\//i.test(u || '');
+
+function toast(text, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('on');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('on'), ms);
+}
+
+function vibrate(ms) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  } catch {
+    /* iOS не умеет */
+  }
+}
+
+/* ───────────── вход ───────────── */
+
+async function boot() {
+  const signed = store.mode === 'demo' ? localStorage.getItem('nm.auth') === '1' : await store.isSignedIn().catch(() => false);
+  if (!signed) return showLogin();
+  if (!PEOPLE.includes(S.who)) return showWho();
+  startApp();
+}
+
+function showLogin() {
+  $('#login').hidden = false;
+  $('#login-note').textContent = store.mode === 'demo' ? 'Демо: подойдёт любой пароль' : '';
+  const pw = $('#password');
+  $('#pw-toggle').onclick = () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    $('#pw-toggle').textContent = show ? 'Скрыть' : 'Показать';
+  };
+  $('#login-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#login-btn');
+    btn.disabled = true;
+    $('#login-error').textContent = '';
+    try {
+      await store.signIn(pw.value);
+      localStorage.setItem('nm.auth', '1');
+      $('#login').hidden = true;
+      if (!PEOPLE.includes(S.who)) showWho();
+      else startApp();
+    } catch (err) {
+      $('#login-error').textContent = err.message || 'Не получилось войти';
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+function showWho() {
+  $('#who').hidden = false;
+  $$('.who-btn').forEach((b) => {
+    b.onclick = () => {
+      S.who = b.dataset.who;
+      localStorage.setItem('nm.who', S.who);
+      $('#who').hidden = true;
+      if ($('#app').hidden) startApp();
+      else updateMe();
+    };
+  });
+}
+
+function updateMe() {
+  $('#me-label').textContent = S.who;
+  const av = $('#me-avatar');
+  av.className = 'avatar mini ' + (S.who === 'Шохида' ? 'h' : 's');
+  av.textContent = face(S.who);
+}
+
+/* ───────────── карта ───────────── */
+
+let started = false;
+async function startApp() {
+  if (started) return;
+  started = true;
+  $('#app').hidden = false;
+  updateMe();
+  bindUi();
+  await initMap();
+  await reload();
+  maybeHint();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  window.__ready = true;
+}
+
+async function initMap() {
+  $('#map-error').hidden = true;
+  let style;
+  try {
+    style = await buildStyle(variant());
+  } catch {
+    $('#map-error').hidden = false;
+    return;
+  }
+  const b = variant() === 'b';
+  const z = Number(params.get('z')) || 13;
+  const pitch = Number(params.get('pitch')) || 0;
+  const map = new maplibregl.Map({
+    container: 'map',
+    style,
+    center: params.get('c') ? params.get('c').split(',').map(Number) : CENTER,
+    zoom: z,
+    pitch,
+    maxPitch: b ? 60 : 0,
+    dragRotate: b,
+    pitchWithRotate: b,
+    attributionControl: false,
+    fadeDuration: 150,
+    renderWorldCopies: false,
+  });
+  if (!b) {
+    map.touchZoomRotate.disableRotation();
+    map.touchPitch.disable();
+  }
+  S.map = map;
+  window.__map = map;
+  setupLongPress(map);
+  map.on('click', (e) => {
+    if (S.move) return;
+    if (S.sheetKind === 'card' || S.sheetKind === 'add-menu') closeSheet();
+  });
+  await new Promise((r) => (map.loaded() ? r() : map.once('load', r)));
+}
+
+/* Долгое нажатие ~0.5 с: кольцо-отсчёт, вибрация; отменяется движением и вторым пальцем. */
+function setupLongPress(map) {
+  const el = map.getCanvasContainer();
+  const ring = $('#ring');
+  const pointers = new Set();
+  let timer = null;
+  let start = null;
+
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+    start = null;
+    ring.classList.remove('on');
+  };
+
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  el.addEventListener('pointerdown', (e) => {
+    pointers.add(e.pointerId);
+    if (pointers.size > 1 || S.move || (e.pointerType === 'mouse' && e.button !== 0)) return cancel();
+    if (e.target !== map.getCanvas()) return;
+    const rect = el.getBoundingClientRect();
+    start = { x: e.clientX, y: e.clientY, px: e.clientX - rect.left, py: e.clientY - rect.top };
+    ring.style.left = e.clientX + 'px';
+    ring.style.top = e.clientY + 'px';
+    // кольцо появляется чуть позже, чтобы не мигать при обычных касаниях
+    timer = setTimeout(() => {
+      ring.classList.add('on');
+      timer = setTimeout(() => {
+        const p = start;
+        cancel();
+        if (!p) return;
+        vibrate(40);
+        swallowNextClick();
+        localStorage.setItem('nm.hint', '9');
+        $('#hint').hidden = true;
+        startCreate(map.unproject([p.px, p.py]));
+      }, LONG_PRESS - 120);
+    }, 120);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+  });
+  const up = (e) => {
+    pointers.delete(e.pointerId);
+    cancel();
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+  for (const ev of ['zoomstart', 'rotatestart', 'pitchstart', 'dragstart']) map.on(ev, cancel);
+}
+
+/* Палец отпускают уже над открывшимся листом — этот «клик» не должен нажать кнопку под ним. */
+function swallowNextClick() {
+  let armed = true;
+  const stop = (e) => {
+    if (!armed) return;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+  const release = () => setTimeout(() => {
+    armed = false;
+    document.removeEventListener('click', stop, true);
+  }, 120);
+  document.addEventListener('click', stop, true);
+  document.addEventListener('pointerup', release, { capture: true, once: true });
+  document.addEventListener('touchend', release, { capture: true, once: true });
+  setTimeout(release, 5000);
+}
+
+function maybeHint() {
+  const n = Number(localStorage.getItem('nm.hint') || 0);
+  const empty = !S.places.length;
+  if (empty || n < 3) {
+    $('#hint').hidden = S.view !== 'map';
+    if (!empty) localStorage.setItem('nm.hint', String(n + 1));
+    clearTimeout(maybeHint.t);
+    if (!empty) maybeHint.t = setTimeout(() => ($('#hint').hidden = true), 7000);
+  }
+}
+
+/* ───────────── данные ───────────── */
+
+async function reload() {
+  try {
+    S.places = await store.listPlaces();
+  } catch (e) {
+    toast('Не загрузилось: ' + e.message);
+  }
+  renderMarkers();
+  renderChips();
+  if (S.view === 'list') renderList();
+}
+
+const placeById = (id) => S.places.find((p) => p.id === id);
+
+function passes(p, inList = false) {
+  const f = S.filter;
+  if (inList && p.kind !== 'were') return false;
+  if (!inList && f.kind !== 'all' && p.kind !== f.kind) return false;
+  if (f.emoji && p.emoji !== f.emoji) return false;
+  if (f.special && !p.special) return false;
+  return true;
+}
+
+/* ───────────── булавки ───────────── */
+
+function pinEl(p, draft = false) {
+  // Внешний элемент двигает MapLibre (transform), внутренний .pin — наш: масштаб и цвет.
+  const el = document.createElement('div');
+  el.className = 'marker';
+  const cls = draft ? 'draft' : p.special ? 'special' : p.kind;
+  const count = !draft && p.kind === 'were' && p.visits.length > 1 ? `<span class="pin-count">${p.visits.length}</span>` : '';
+  el.innerHTML = `<div class="pin ${cls}"><span class="pin-drop"></span><span class="pin-face">${esc(p.emoji || '✨')}</span>${count}</div>`;
+  const kindWord = p.kind === 'want' ? 'хотим' : 'были';
+  el.setAttribute('role', 'button');
+  el.setAttribute('aria-label', `${p.title || 'Новое место'}, ${kindWord}${p.special ? ', особый момент' : ''}`);
+  return el;
+}
+
+function renderMarkers() {
+  if (!S.map) return;
+  for (const m of S.markers.values()) m.remove();
+  S.markers.clear();
+  const list = [...S.places].sort((a, b) => b.lat - a.lat); // южные поверх северных
+  for (const p of list) {
+    if (!passes(p)) continue;
+    const el = pinEl(p);
+    if (S.selected === p.id) el.firstElementChild.classList.add('selected');
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (S.move) return;
+      openCard(p.id);
+    });
+    const label = el.getAttribute('aria-label');
+    const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(S.map);
+    el.setAttribute('aria-label', label); // MapLibre ставит своё «Map marker»
+    el.dataset.id = p.id;
+    S.markers.set(p.id, m);
+  }
+}
+
+function selectPin(id) {
+  S.selected = id;
+  for (const [pid, m] of S.markers) m.getElement().firstElementChild.classList.toggle('selected', pid === id);
+}
+
+function flyToPlace(p, opts = {}) {
+  if (!S.map) return;
+  const sheetH = window.innerHeight * 0.72;
+  S.map.easeTo({
+    center: [p.lng, p.lat],
+    zoom: Math.max(S.map.getZoom(), opts.zoom || 14.5),
+    offset: [0, -sheetH / 2 + 24],
+    duration: opts.instant ? 0 : 600,
+  });
+}
+
+/* ───────────── фильтры ───────────── */
+
+function renderChips() {
+  const f = S.filter;
+  const inList = S.view === 'list';
+  const pool = S.places.filter((p) => (inList ? p.kind === 'were' : f.kind === 'all' || p.kind === f.kind));
+  const emojis = KINDS.filter((k) => pool.some((p) => p.emoji === k.e) || f.emoji === k.e);
+  let html = '';
+  if (!inList) {
+    html += chip('kind:all', 'Все', f.kind === 'all');
+    html += chip('kind:were', '<span class="dot were"></span>Были', f.kind === 'were');
+    html += chip('kind:want', '<span class="dot want"></span>Хотим', f.kind === 'want');
+  }
+  if (inList || f.kind !== 'want') {
+    html += chip('special', `${icon('star', 'star')}Особые`, f.special);
+  }
+  if (emojis.length) html += '<span class="chip-sep"></span>';
+  for (const k of emojis) html += chip('emoji:' + k.e, `<span class="emo">${k.e}</span>${k.t}`, f.emoji === k.e);
+  $('#chips').innerHTML = html;
+}
+const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${label}</button>`;
+
+function onChip(key) {
+  const f = S.filter;
+  if (key.startsWith('kind:')) {
+    f.kind = key.slice(5);
+    if (f.kind === 'want') f.special = false;
+  } else if (key === 'special') f.special = !f.special;
+  else if (key.startsWith('emoji:')) {
+    const e = key.slice(6);
+    f.emoji = f.emoji === e ? null : e;
+  }
+  renderChips();
+  renderMarkers();
+  if (S.view === 'list') renderList();
+}
+
+/* ───────────── список ───────────── */
+
+function setView(v) {
+  S.view = v;
+  $$('.bar-item[data-view]').forEach((b) => {
+    const on = b.dataset.view === v;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  $('#list').hidden = v !== 'list';
+  if (v === 'list') {
+    $('#hint').hidden = true;
+    closeSheet();
+    renderList();
+  }
+  renderChips();
+}
+
+async function renderList() {
+  const items = S.places
+    .filter((p) => passes(p, true))
+    .sort((a, b) => (lastVisit(b)?.visited_on || '').localeCompare(lastVisit(a)?.visited_on || ''));
+  $('#list-count').textContent = plural(items.length, 'место', 'места', 'мест');
+  if (!items.length) {
+    const any = S.places.some((p) => p.kind === 'were');
+    $('#list-items').innerHTML = any
+      ? '<div class="empty"><b>Ничего не нашлось</b>Сними фильтр, и места вернутся</div>'
+      : '<div class="empty"><b>Пока пусто</b>Зажми точку на карте, чтобы поставить первую булавку</div>';
+    return;
+  }
+  $('#list-items').innerHTML = items
+    .map((p) => {
+      const v = lastVisit(p);
+      const avg = avgHearts(p);
+      return `<button class="row" data-id="${p.id}">
+        <span class="row-thumb" data-photo="${esc(v?.photos[0]?.path || '')}">${esc(p.emoji)}</span>
+        <span class="row-main">
+          <span class="row-title">${esc(p.title)}</span>
+          <span class="row-meta">${plural(p.visits.length, 'визит', 'визита', 'визитов')}${v ? ' · ' + fmtDate(v.visited_on, true) : ''}</span>
+        </span>
+        <span class="row-side">
+          ${avg ? `<span class="mini-hearts">${icon('heart')}${avg}</span>` : ''}
+          ${p.special ? `<span class="tag gold">${icon('star')}Особое</span>` : ''}
+        </span>
+      </button>`;
+    })
+    .join('');
+  for (const el of $$('.row-thumb[data-photo]')) {
+    const path = el.dataset.photo;
+    if (!path) continue;
+    const emo = el.textContent;
+    const url = await store.getPhotoUrl(path).catch(() => '');
+    if (url) el.innerHTML = `<img src="${esc(url)}" alt=""><span class="emo-badge">${esc(emo)}</span>`;
+  }
+}
+
+function avgHearts(p) {
+  const vals = PEOPLE.map((w) => p.ratings[w]).filter(Boolean);
+  if (!vals.length) return '';
+  const a = vals.reduce((s, x) => s + x, 0) / vals.length;
+  return a.toFixed(1).replace('.0', '').replace('.', ',');
+}
+
+/* ───────────── нижний лист ───────────── */
+
+function openSheet(kind, html, foot = '', { modal = false } = {}) {
+  S.sheetKind = kind;
+  $('#sheet-body').innerHTML = html;
+  $('#sheet-body').scrollTop = 0;
+  $('#sheet-foot').innerHTML = foot;
+  $('#sheet-foot').hidden = !foot;
+  $('#scrim').hidden = !modal;
+  $('#hint').hidden = true;
+  const sheet = $('#sheet');
+  sheet.classList.toggle('card', kind === 'card');
+  sheet.classList.toggle('form', kind === 'form');
+  sheet.style.transform = '';
+  requestAnimationFrame(() => sheet.classList.add('open'));
+}
+
+function closeSheet() {
+  const was = S.sheetKind;
+  S.sheetKind = null;
+  $('#sheet').classList.remove('open');
+  $('#scrim').hidden = true;
+  if (was && S.draft && !S.move) dropDraft();
+  if (S.selected) selectPin(null);
+  revokeFormUrls();
+}
+
+function setupSheetDrag() {
+  const grip = $('#sheet-grip');
+  const sheet = $('#sheet');
+  let y0 = null;
+  let dy = 0;
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    y0 = e.clientY;
+    dy = 0;
+    sheet.classList.add('dragging');
+    grip.setPointerCapture(e.pointerId);
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.clientY - y0);
+    sheet.style.transform = `translateY(${dy}px)`;
+  });
+  const end = () => {
+    if (y0 == null) return;
+    y0 = null;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+    if (dy > 90) closeSheet();
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+}
+
+/* ───────────── карточка места ───────────── */
+
+async function openCard(id) {
+  const p = placeById(id);
+  if (!p) return;
+  if (S.draft) dropDraft();
+  selectPin(id);
+  setView('map');
+  flyToPlace(p);
+  const v = lastVisit(p);
+  const were = p.kind === 'were';
+  const photos = were && v ? v.photos : [];
+  const tags = [
+    were
+      ? `<span class="tag were"><span class="dot were" style="width:8px;height:8px;border-radius:50%"></span>Были · ${plural(p.visits.length, 'раз', 'раза', 'раз')}</span>`
+      : `<span class="tag want"><span class="dot want" style="width:8px;height:8px;border-radius:50%"></span>Хотим</span>`,
+    p.special ? `<span class="tag gold">${icon('star')}Особый момент</span>` : '',
+  ].join('');
+
+  let html = '';
+  if (photos.length) {
+    html += `<div class="carousel-wrap"><div class="carousel" id="carousel">${photos.map(() => '<img alt="">').join('')}</div>
+      ${photos.length > 1 ? `<span class="carousel-count" id="carousel-count">1 из ${photos.length}</span>` : ''}</div>`;
+  }
+  html += `<div class="place-head">
+      <span class="place-emoji ${p.special ? 'special' : p.kind}">${esc(p.emoji)}</span>
+      <div class="place-head-main">
+        <h2 class="place-title" id="sheet-title">${esc(p.title)}</h2>
+        <div class="tags">${tags}</div>
+      </div>
+    </div>`;
+  if (were) html += heartsCard(p);
+  html += '<div class="actions">';
+  if (were) html += `<button class="btn filled wide" data-act="add-visit">${icon('add')}Добавить визит</button>`;
+  else html += `<button class="btn filled wide" data-act="went">${icon('check')}Мы сходили!</button>`;
+  html += `<div class="btn-row">
+      <button class="btn tonal" data-act="edit">${icon('edit', 's')}Изменить</button>
+      <button class="btn danger-text" data-act="delete">${icon('delete', 's')}Удалить</button>
+    </div></div>`;
+  if (were && p.visits.length) {
+    html += `<div class="section"><div class="section-title">Визиты<span>${plural(p.visits.length, 'запись', 'записи', 'записей')}</span></div>`;
+    html += p.visits.map(visitHtml).join('');
+    html += '</div>';
+  }
+  if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
+  openSheet('card', html);
+  $('#sheet').dataset.place = p.id;
+
+  // фото подгружаем после открытия
+  const imgs = $$('#carousel img');
+  photos.forEach(async (ph, i) => (imgs[i].src = await store.getPhotoUrl(ph.path)));
+  const car = $('#carousel');
+  if (car && photos.length > 1) {
+    car.addEventListener('scroll', () => {
+      const i = Math.round(car.scrollLeft / car.clientWidth);
+      $('#carousel-count').textContent = `${i + 1} из ${photos.length}`;
+    }, { passive: true });
+  }
+  for (const img of $$('.thumbs img[data-path]')) img.src = await store.getPhotoUrl(img.dataset.path);
+}
+
+function heartsCard(p) {
+  const row = (who) => {
+    const mine = who === S.who;
+    const n = p.ratings[who] || 0;
+    const hearts = [1, 2, 3, 4, 5]
+      .map((i) => `<${mine ? 'button' : 'span'} class="heart${i <= n ? ' on' : ''}" ${mine ? `data-heart="${i}" aria-label="${i} из 5"` : ''}>${icon(i <= n ? 'heart' : 'heart-o')}</${mine ? 'button' : 'span'}>`)
+      .join('');
+    return `<div class="hearts-row">
+      <span class="avatar mini ${who === 'Шохида' ? 'h' : 's'}">${face(who)}</span>
+      <span class="hearts-name">${who}${mine ? '<small>ты</small>' : ''}</span>
+      <span class="hearts${mine ? '' : ' ro'}" ${mine ? '' : `aria-label="${n ? n + ' из 5' : 'ещё не оценил' + (who === 'Шохида' ? 'а' : '')}"`}>${hearts}</span>
+    </div>`;
+  };
+  // сначала ты, потом второй
+  const order = [S.who, ...PEOPLE.filter((w) => w !== S.who)];
+  return `<div class="hearts-card" id="hearts-card">${order.map(row).join('')}</div>`;
+}
+
+function visitHtml(v) {
+  return `<div class="visit" data-visit="${v.id}">
+    <div class="visit-head">
+      <span class="visit-date">${fmtDate(v.visited_on)}</span>
+      <span class="visit-by">${addedBy(v.created_by)}</span>
+      <button class="btn text visit-edit" data-act="edit-visit" data-id="${v.id}">Изменить</button>
+    </div>
+    ${v.photos.length ? `<div class="thumbs">${v.photos.map((ph) => `<img data-path="${esc(ph.path)}" alt="">`).join('')}</div>` : ''}
+    ${v.note ? `<p class="visit-note">${esc(v.note)}</p>` : ''}
+    ${isSafeUrl(v.album_url) ? `<div class="visit-links"><a class="btn text" href="${esc(v.album_url)}" target="_blank" rel="noopener">${icon('open', 's')}Все фото</a></div>` : ''}
+  </div>`;
+}
+
+async function onCardAction(act, btn) {
+  const p = placeById($('#sheet').dataset.place);
+  if (!p) return;
+  if (act === 'add-visit') return openVisitForm(p, null);
+  if (act === 'went') return openVisitForm(p, null, { convert: true });
+  if (act === 'edit') return openPlaceForm({ place: p });
+  if (act === 'edit-visit') return openVisitForm(p, p.visits.find((v) => v.id === btn.dataset.id));
+  if (act === 'delete') {
+    const ok = await confirmDialog(`Удалить «${p.title}»?`, p.kind === 'were' ? 'Визиты и фото тоже удалятся. Вернуть не получится.' : 'Булавка исчезнет с карты.');
+    if (!ok) return;
+    await store.deletePlace(p.id);
+    closeSheet();
+    await reload();
+    toast('Место удалено');
+  }
+}
+
+async function onHeart(n) {
+  const p = placeById($('#sheet').dataset.place);
+  if (!p) return;
+  const cur = p.ratings[S.who] || 0;
+  const next = cur === n ? 0 : n; // повторный тап по тому же сердечку — снять оценку
+  p.ratings[S.who] = next || undefined;
+  if (!next) delete p.ratings[S.who];
+  $('#hearts-card').outerHTML = heartsCard(p);
+  vibrate(10);
+  try {
+    await store.setRating(p.id, S.who, next);
+  } catch (e) {
+    toast('Не сохранилось: ' + e.message);
+  }
+  if (S.view === 'list') renderList();
+}
+
+/* ───────────── формы ───────────── */
+
+let form = null; // состояние открытой формы
+
+function revokeFormUrls() {
+  if (!form) return;
+  for (const ph of form.photos || []) if (ph.blob && ph.url) URL.revokeObjectURL(ph.url);
+  form = null;
+}
+
+function startCreate(lngLat) {
+  closeSheet();
+  dropDraft();
+  setView('map');
+  const draft = { kind: 'were', emoji: '✨', title: '' };
+  const el = pinEl(draft, true);
+  el.classList.add('is-draft');
+  const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLat).addTo(S.map);
+  S.draft = { marker, lngLat };
+  flyToPlace({ lng: lngLat.lng, lat: lngLat.lat }, { zoom: S.map.getZoom() });
+  openPlaceForm({ lngLat });
+}
+
+function dropDraft() {
+  if (S.draft) S.draft.marker.remove();
+  S.draft = null;
+}
+
+function emojiGrid(sel) {
+  return `<div class="emoji-grid" role="radiogroup" aria-label="Вид места">${KINDS.map(
+    (k) => `<button type="button" class="emoji-opt${k.e === sel ? ' on' : ''}" data-emoji="${k.e}" role="radio" aria-checked="${k.e === sel}"><span class="emo">${k.e}</span>${k.t}</button>`,
+  ).join('')}</div>`;
+}
+
+function visitFields(v) {
+  return `<div class="stack">
+    <label class="field"><span class="field-label">Когда</span>
+      <span class="field-row"><input type="date" name="visited_on" value="${esc(v.visited_on || today())}" max="${today()}" required></span></label>
+    <div class="field"><span class="field-label">Фото <span style="font-weight:500">· лучше 3–5 кадров</span></span>
+      <div class="photos-grid" id="photos-grid"></div></div>
+    <label class="field"><span class="field-label">Что было</span>
+      <span class="field-row"><textarea name="note" rows="3" maxlength="1000" placeholder="Пара тёплых слов об этом дне">${esc(v.note || '')}</textarea></span></label>
+    <label class="field"><span class="field-label">Все фото</span>
+      <span class="field-row"><input type="url" name="album_url" inputmode="url" value="${esc(v.album_url || '')}" placeholder="Ссылка на альбом Google Фото"></span>
+      <span class="field-help">Откроется в новой вкладке</span></label>
+  </div>`;
+}
+
+function ratingField(n) {
+  return `<div class="field"><span class="field-label">Твои сердечки</span>
+    <div class="hearts" id="form-hearts">${[1, 2, 3, 4, 5]
+      .map((i) => `<button type="button" class="heart${i <= n ? ' on' : ''}" data-fheart="${i}" aria-label="${i} из 5">${icon(i <= n ? 'heart' : 'heart-o')}</button>`)
+      .join('')}</div></div>`;
+}
+
+const formFoot = (saveLabel = 'Сохранить') =>
+  `<div class="btn-row"><button class="btn tonal" data-form="cancel">Отмена</button><button class="btn filled" data-form="save" id="save-btn">${saveLabel}</button></div>`;
+
+/* Место: создать или изменить */
+function openPlaceForm({ place = null, lngLat = null }) {
+  const isNew = !place;
+  revokeFormUrls();
+  form = {
+    type: 'place',
+    place,
+    lngLat,
+    kind: place?.kind || 'were',
+    emoji: place?.emoji || '☕',
+    special: !!place?.special,
+    hearts: place ? place.ratings[S.who] || 0 : 0,
+    photos: [],
+  };
+  if (S.draft) setDraftLook();
+  const html = `
+    <h2 class="sheet-title" id="sheet-title">${isNew ? 'Новое место' : 'Изменить место'}</h2>
+    <form id="the-form" class="stack" style="margin-top:16px" novalidate>
+      ${isNew ? `<div class="seg" role="radiogroup" aria-label="Что это">
+        <button type="button" data-kind="were" class="${form.kind === 'were' ? 'on' : ''}" role="radio" aria-checked="${form.kind === 'were'}"><span class="dot were"></span>Были</button>
+        <button type="button" data-kind="want" class="${form.kind === 'want' ? 'on' : ''}" role="radio" aria-checked="${form.kind === 'want'}"><span class="dot want"></span>Хотим</button>
+      </div>` : ''}
+      <label class="field"><span class="field-label">Название</span>
+        <span class="field-row"><input name="title" maxlength="60" value="${esc(place?.title || '')}" placeholder="Например, «Наше кафе»" autocomplete="off" required></span></label>
+      <div class="field"><span class="field-label">Вид места</span>${emojiGrid(form.emoji)}</div>
+      <button type="button" class="switch-row" id="special-row" aria-pressed="${form.special}">
+        ${icon('star')}<span class="switch-main"><b>Особый момент</b><span>Булавка станет золотой</span></span>
+        <span class="switch${form.special ? ' on' : ''}"></span>
+      </button>
+      ${!isNew ? `<button type="button" class="btn tonal wide" id="move-pin">${icon('move', 's')}Передвинуть булавку</button>` : ''}
+      ${isNew ? `<div id="first-visit" ${form.kind === 'were' ? '' : 'hidden'}>
+        <div class="section-title" style="margin-top:8px">Первый визит</div>
+        ${visitFields({})}
+        <div style="margin-top:14px">${ratingField(0)}</div>
+      </div>` : ''}
+    </form>`;
+  openSheet('form', html, formFoot(isNew ? 'Сохранить' : 'Сохранить'), { modal: false });
+  if (isNew) renderPhotos();
+}
+
+function setDraftLook() {
+  if (!S.draft || !form) return;
+  const el = S.draft.marker.getElement().firstElementChild;
+  el.className = 'pin ' + (form.special ? 'special' : form.kind);
+  $('.pin-face', el).textContent = form.emoji;
+}
+
+/* Визит: добавить, изменить, или «Мы сходили!» */
+function openVisitForm(place, visit, { convert = false } = {}) {
+  revokeFormUrls();
+  form = {
+    type: 'visit',
+    place,
+    visit,
+    convert,
+    hearts: place.ratings[S.who] || 0,
+    photos: (visit?.photos || []).map((ph) => ({ photo: ph, url: '' })),
+    removed: [],
+  };
+  const title = convert ? 'Как всё прошло?' : visit ? 'Изменить визит' : 'Новый визит';
+  const html = `
+    <h2 class="sheet-title" id="sheet-title">${title}</h2>
+    <p class="note" style="margin-top:4px">${esc(place.emoji)} ${esc(place.title)}</p>
+    <form id="the-form" style="margin-top:16px" novalidate>
+      ${visitFields(visit || {})}
+      <div style="margin-top:14px">${ratingField(form.hearts)}</div>
+      ${visit ? `<button type="button" class="btn danger-text wide" style="margin-top:16px" id="del-visit">${icon('delete', 's')}Удалить визит</button>` : ''}
+    </form>`;
+  openSheet('form', html, formFoot(convert ? 'Сохранить визит' : 'Сохранить'));
+  renderPhotos();
+  form.photos.forEach(async (ph) => {
+    ph.url = await store.getPhotoUrl(ph.photo.path);
+    renderPhotos();
+  });
+}
+
+function renderPhotos() {
+  const grid = $('#photos-grid');
+  if (!grid || !form) return;
+  const tiles = form.photos.map(
+    (ph, i) => `<div class="ph">${ph.url ? `<img src="${esc(ph.url)}" alt="">` : '<span class="ph-busy">Сжимаем…</span>'}
+      ${ph.url ? `<button type="button" class="ph-remove" data-rm="${i}">Убрать</button>` : ''}</div>`,
+  );
+  if (form.photos.length < MAX_PHOTOS) {
+    tiles.push(`<button type="button" class="ph-add" id="ph-add">${icon('photo')}${form.photos.length ? 'Ещё фото' : 'Добавить'}</button>`);
+  }
+  grid.innerHTML = tiles.join('');
+}
+
+async function addFiles(files) {
+  if (!form) return;
+  const room = MAX_PHOTOS - form.photos.length;
+  const list = [...files].slice(0, room);
+  if (files.length > room) toast(`Влезет ещё ${plural(room, 'фото', 'фото', 'фото')}, лишние не взяли`);
+  const slots = list.map(() => ({ blob: null, url: '' }));
+  form.photos.push(...slots);
+  renderPhotos();
+  const f0 = form;
+  await Promise.all(
+    list.map(async (file, i) => {
+      try {
+        const blob = await compressImage(file);
+        slots[i].blob = blob;
+        slots[i].url = URL.createObjectURL(blob);
+      } catch {
+        f0.photos = f0.photos.filter((x) => x !== slots[i]);
+        toast('Это фото не открылось. Попробуй другое');
+      }
+      if (form === f0) renderPhotos();
+    }),
+  );
+}
+
+function readForm() {
+  const fd = new FormData($('#the-form'));
+  const o = {};
+  for (const [k, v] of fd.entries()) o[k] = String(v).trim();
+  return o;
+}
+
+function validateVisit(o) {
+  if (o.album_url && !isSafeUrl(o.album_url)) return 'Ссылка на альбом должна начинаться с https://';
+  if (!o.visited_on) return 'Укажи дату';
+  return '';
+}
+
+async function saveForm() {
+  if (!form) return;
+  if (form.photos.some((p) => !p.url)) return toast('Подожди, фото ещё сжимаются');
+  const o = readForm();
+  const btn = $('#save-btn');
+  const f = form;
+  try {
+    if (f.type === 'place') {
+      if (!o.title) {
+        $('[name=title]').focus();
+        return toast('Дай месту название');
+      }
+      const isNew = !f.place;
+      if (isNew && f.kind === 'were') {
+        const err = validateVisit(o);
+        if (err) return toast(err);
+      }
+      btn.disabled = true;
+      btn.textContent = 'Сохраняем…';
+      const ll = f.lngLat || { lng: f.place.lng, lat: f.place.lat };
+      const saved = await store.savePlace({
+        id: f.place?.id, kind: f.kind, title: o.title, emoji: f.emoji, special: f.special, lat: ll.lat, lng: ll.lng, created_by: S.who,
+      });
+      if (isNew && f.kind === 'were') {
+        await saveVisitData(saved.id, null, o, f);
+      }
+      if (f.hearts !== (f.place?.ratings[S.who] || 0) && (f.kind === 'were' || f.place?.kind === 'were')) await store.setRating(saved.id, S.who, f.hearts);
+      dropDraft();
+      await reload();
+      toast(isNew ? 'Булавка на месте' : 'Сохранено');
+      openCard(saved.id);
+    } else {
+      const err = validateVisit(o);
+      if (err) return toast(err);
+      btn.disabled = true;
+      btn.textContent = 'Сохраняем…';
+      if (f.convert) await store.savePlace({ id: f.place.id, kind: 'were' });
+      await saveVisitData(f.place.id, f.visit, o, f);
+      if (f.hearts !== (f.place.ratings[S.who] || 0)) await store.setRating(f.place.id, S.who, f.hearts);
+      await reload();
+      toast(f.convert ? 'Ура! Теперь это наше место' : 'Визит сохранён');
+      openCard(f.place.id);
+    }
+  } catch (e) {
+    toast('Не сохранилось: ' + e.message);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Сохранить';
+    }
+  }
+}
+
+async function saveVisitData(placeId, visit, o, f) {
+  const data = { visited_on: o.visited_on, note: o.note || '', album_url: o.album_url || '', created_by: S.who };
+  let v;
+  if (visit) v = await store.updateVisit({ id: visit.id, ...data, created_by: undefined });
+  else v = await store.addVisit(placeId, data);
+  const vid = visit ? visit.id : v.id;
+  for (const ph of f.removed || []) await store.removePhoto(ph);
+  let pos = 0;
+  for (const ph of f.photos) {
+    if (ph.blob) await store.uploadPhoto(vid, ph.blob, pos);
+    pos++;
+  }
+}
+
+/* ───────────── перенос булавки ───────────── */
+
+function startMove(place) {
+  const m = S.markers.get(place.id);
+  if (!m) return;
+  closeSheet();
+  S.move = { place, marker: m, orig: m.getLngLat() };
+  m.setDraggable(true);
+  const inner = m.getElement().firstElementChild;
+  inner.classList.add('selected');
+  m.on('dragstart', () => inner.classList.add('dragging'));
+  m.on('dragend', () => {
+    inner.classList.remove('dragging');
+    vibrate(15);
+  });
+  $('#chips').hidden = true;
+  $('#movebar').hidden = false;
+  $('#hint').hidden = true;
+}
+
+async function endMove(save) {
+  const mv = S.move;
+  if (!mv) return;
+  S.move = null;
+  mv.marker.setDraggable(false);
+  $('#chips').hidden = false;
+  $('#movebar').hidden = true;
+  if (save) {
+    const ll = mv.marker.getLngLat();
+    await store.savePlace({ id: mv.place.id, lat: ll.lat, lng: ll.lng });
+    await reload();
+    toast('Булавка передвинута');
+  } else mv.marker.setLngLat(mv.orig);
+  openCard(mv.place.id);
+}
+
+/* ───────────── «Добавить» ───────────── */
+
+function openAddMenu() {
+  setView('map');
+  const html = `
+    <h2 class="sheet-title" id="sheet-title" style="margin-bottom:16px">Поставить булавку</h2>
+    <div class="menu">
+      <button class="menu-item" data-add="here"><span class="menu-ic">${icon('here')}</span>
+        <span class="menu-main"><b>Я здесь</b><span>Булавка там, где ты сейчас</span></span></button>
+      <button class="menu-item" data-add="link"><span class="menu-ic">${icon('link')}</span>
+        <span class="menu-main"><b>Вставить ссылку</b><span>Из Google Карт или Яндекс Карт</span></span></button>
+    </div>
+    <p class="menu-foot">${icon('touch', 's')}Или зажми точку на карте</p>`;
+  openSheet('add-menu', html);
+}
+
+function addHere() {
+  if (!navigator.geolocation) return toast('Телефон не даёт узнать место');
+  toast('Ищем, где ты…', 8000);
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      $('#toast').classList.remove('on');
+      startCreate({ lng: pos.coords.longitude, lat: pos.coords.latitude });
+    },
+    (err) => toast(err.code === 1 ? 'Разреши доступ к месту в настройках браузера' : 'Не получилось узнать место. Попробуй ещё раз'),
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
+  );
+}
+
+function openLinkForm() {
+  const html = `
+    <h2 class="sheet-title" id="sheet-title">Вставить ссылку</h2>
+    <p class="note" style="margin-top:4px">Поделись местом из карт и вставь сюда</p>
+    <form id="link-form" class="stack" style="margin-top:16px" novalidate>
+      <label class="field"><span class="field-label">Ссылка или координаты</span>
+        <span class="field-row"><textarea name="link" rows="3" placeholder="https://maps.google.com/… или 41.31, 69.28"></textarea></span></label>
+      <p class="form-error" id="link-error" role="alert"></p>
+      ${navigator.clipboard?.readText ? `<button type="button" class="btn tonal wide" id="paste-btn">${icon('link', 's')}Вставить из буфера</button>` : ''}
+    </form>`;
+  openSheet('link', html, `<div class="btn-row"><button class="btn tonal" data-link="cancel">Отмена</button><button class="btn filled" data-link="go">Найти точку</button></div>`);
+}
+
+function goLink() {
+  const val = $('#link-form [name=link]').value;
+  const r = parseLocation(val);
+  if (r.error) {
+    $('#link-error').textContent = r.error;
+    return;
+  }
+  startCreate({ lng: r.lng, lat: r.lat });
+  S.map.jumpTo({ center: [r.lng, r.lat], zoom: Math.max(S.map.getZoom(), 15) });
+}
+
+/* ───────────── «Я» ───────────── */
+
+function openMe() {
+  const other = PEOPLE.find((w) => w !== S.who);
+  const v = variant();
+  const html = `
+    <div class="place-head">
+      <span class="avatar ${S.who === 'Шохида' ? 'h' : 's'}" style="width:56px;height:56px;border-radius:18px;font-size:28px">${face(S.who)}</span>
+      <div class="place-head-main"><h2 class="place-title" id="sheet-title">${S.who}</h2>
+        <p class="note" style="margin-top:2px">Сердечки ставятся от тебя</p></div>
+    </div>
+    <div class="menu" style="margin-top:20px">
+      <button class="menu-item" data-me="swap"><span class="menu-ic">${icon('swap')}</span>
+        <span class="menu-main"><b>Я — ${other}</b><span>Сменить, кто держит телефон</span></span></button>
+    </div>
+    <div class="section"><div class="section-title">Вид карты</div>
+      <div class="seg" role="radiogroup" aria-label="Вид карты">
+        <button type="button" data-mapv="a" class="${v === 'a' ? 'on' : ''}" role="radio" aria-checked="${v === 'a'}">Чистая</button>
+        <button type="button" data-mapv="b" class="${v === 'b' ? 'on' : ''}" role="radio" aria-checked="${v === 'b'}">Объёмная</button>
+      </div></div>
+    <div class="menu" style="margin-top:20px">
+      ${store.mode === 'demo' ? `<button class="menu-item" data-me="reset"><span class="menu-ic">${icon('restore')}</span>
+        <span class="menu-main"><b>Сбросить демо</b><span>Вернуть примеры мест</span></span></button>` : ''}
+      <button class="menu-item" data-me="logout"><span class="menu-ic">${icon('logout')}</span>
+        <span class="menu-main"><b>Выйти</b><span>Понадобится общий пароль</span></span></button>
+    </div>`;
+  openSheet('me', html);
+}
+
+async function onMe(act) {
+  if (act === 'swap') {
+    S.who = PEOPLE.find((w) => w !== S.who);
+    localStorage.setItem('nm.who', S.who);
+    updateMe();
+    openMe();
+    toast(`Теперь ты — ${S.who}`);
+  } else if (act === 'reset') {
+    resetDemo();
+    location.reload();
+  } else if (act === 'logout') {
+    await store.signOut();
+    localStorage.removeItem('nm.auth');
+    location.reload();
+  }
+}
+
+/* ───────────── диалог ───────────── */
+
+function confirmDialog(title, text) {
+  return new Promise((resolve) => {
+    $('#dialog-title').textContent = title;
+    $('#dialog-text').textContent = text;
+    $('#dialog').hidden = false;
+    const done = (v) => {
+      $('#dialog').hidden = true;
+      resolve(v);
+    };
+    $('#dialog-ok').onclick = () => done(true);
+    $('#dialog-cancel').onclick = () => done(false);
+    $('#dialog').onclick = (e) => e.target.id === 'dialog' && done(false);
+    $('#dialog-cancel').focus();
+  });
+}
+
+/* ───────────── события ───────────── */
+
+function bindUi() {
+  setupSheetDrag();
+  $('#chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-chip]');
+    if (b) onChip(b.dataset.chip);
+  });
+  $$('.bar-item[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+  $('#add-btn').onclick = openAddMenu;
+  $('#me-btn').onclick = openMe;
+  $('#sheet-close').onclick = closeSheet;
+  $('#scrim').onclick = closeSheet;
+  $('#move-cancel').onclick = () => endMove(false);
+  $('#move-done').onclick = () => endMove(true);
+  $('#map-retry').onclick = async () => {
+    await initMap();
+    await reload();
+  };
+  $('#list-items').addEventListener('click', (e) => {
+    const row = e.target.closest('.row');
+    if (row) openCard(row.dataset.id);
+  });
+  $('#file-input').addEventListener('change', (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  const body = $('#sheet-body');
+  const foot = $('#sheet-foot');
+  body.addEventListener('click', (e) => {
+    const t = e.target;
+    let b;
+    if ((b = t.closest('[data-act]'))) return onCardAction(b.dataset.act, b);
+    if ((b = t.closest('[data-heart]'))) return onHeart(Number(b.dataset.heart));
+    if ((b = t.closest('[data-add]'))) return b.dataset.add === 'here' ? addHere() : openLinkForm();
+    if ((b = t.closest('[data-me]'))) return onMe(b.dataset.me);
+    if ((b = t.closest('[data-mapv]'))) {
+      localStorage.setItem('nm.map', b.dataset.mapv);
+      const u = new URL(location.href);
+      u.searchParams.delete('map');
+      location.href = u.toString();
+      return;
+    }
+    if (t.closest('#paste-btn')) {
+      navigator.clipboard.readText().then((txt) => ($('#link-form [name=link]').value = txt)).catch(() => toast('Буфер недоступен, вставь вручную'));
+      return;
+    }
+    if (!form) return;
+    if ((b = t.closest('[data-kind]'))) {
+      form.kind = b.dataset.kind;
+      $$('[data-kind]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-checked', x === b);
+      });
+      $('#first-visit').hidden = form.kind !== 'were';
+      setDraftLook();
+      return;
+    }
+    if ((b = t.closest('[data-emoji]'))) {
+      form.emoji = b.dataset.emoji;
+      $$('[data-emoji]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-checked', x === b);
+      });
+      setDraftLook();
+      return;
+    }
+    if (t.closest('#special-row')) {
+      form.special = !form.special;
+      $('#special-row .switch').classList.toggle('on', form.special);
+      $('#special-row').setAttribute('aria-pressed', form.special);
+      setDraftLook();
+      return;
+    }
+    if (t.closest('#move-pin')) return startMove(form.place);
+    if (t.closest('#ph-add')) return $('#file-input').click();
+    if ((b = t.closest('[data-rm]'))) {
+      const [ph] = form.photos.splice(Number(b.dataset.rm), 1);
+      if (ph.photo) form.removed.push(ph.photo);
+      if (ph.blob) URL.revokeObjectURL(ph.url);
+      renderPhotos();
+      return;
+    }
+    if ((b = t.closest('[data-fheart]'))) {
+      const n = Number(b.dataset.fheart);
+      form.hearts = form.hearts === n ? 0 : n;
+      $$('[data-fheart]').forEach((x) => {
+        const on = Number(x.dataset.fheart) <= form.hearts;
+        x.classList.toggle('on', on);
+        x.innerHTML = icon(on ? 'heart' : 'heart-o');
+      });
+      vibrate(10);
+      return;
+    }
+    if (t.closest('#del-visit')) {
+      const f = form;
+      confirmDialog('Удалить визит?', 'Фото этого дня тоже удалятся.').then(async (ok) => {
+        if (!ok) return;
+        await store.deleteVisit(f.visit.id);
+        await reload();
+        toast('Визит удалён');
+        openCard(f.place.id);
+      });
+    }
+  });
+  body.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (e.target.id === 'link-form') goLink();
+    else saveForm();
+  });
+  foot.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.form === 'save') saveForm();
+    else if (b.dataset.form === 'cancel') {
+      const f = form;
+      if (f?.type === 'visit' || (f?.type === 'place' && f.place)) openCard(f.place.id);
+      else closeSheet();
+    } else if (b.dataset.link === 'go') goLink();
+    else if (b.dataset.link === 'cancel') closeSheet();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!$('#dialog').hidden) $('#dialog-cancel').click();
+      else if (S.move) endMove(false);
+      else closeSheet();
+    }
+  });
+}
+
+boot();
