@@ -531,7 +531,7 @@ a { color: var(--primary); }
 }
 @supports (corner-shape: squircle) {
   *, *::before, *::after { corner-shape: squircle; }
-  .pin, .pin *, .pin-drop, .pin-face, .pin-count, .dot, .chip .dot, .seg .dot, .switch, .switch::after, .avatar.mini { corner-shape: round; }
+  .pin, .pin *, .pin-drop, .pin-face, .pin-count, .dot, .chip .dot, .seg .dot, .switch, .switch::after, .avatar.mini, .spin { corner-shape: round; }
 }
 /* кнопки по размерной сетке AvtoPrava24 */
 .btn { min-height: 44px; border-radius: 11px; }
@@ -551,9 +551,28 @@ a { color: var(--primary); }
 .visit-when .visit-by { flex: none; }
 
 /* история и корзина */
-.history-link { margin: 16px auto 0; display: flex; color: var(--on-surface-variant); font-weight: 600; font-size: 14px; }
 .hist { display: flex; flex-direction: column; gap: 8px; }
 .hist-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--card); }
 .hist-main { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.35; }
 .hist-at { display: block; margin-top: 2px; color: var(--on-surface-variant); font-size: 13px; }
 .trash-back { flex: none; min-height: 40px; height: 40px; padding: 0 12px 0 10px; border-radius: 10px; font-size: 14px; }
+
+/* наглядное сохранение */
+.save-prog { margin: 0 0 10px; }
+.save-step { font-size: 14px; font-weight: 600; color: var(--on-surface); margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.save-prog.err .save-step { color: var(--danger); white-space: normal; }
+.save-track { height: 6px; border-radius: 3px; background: var(--surface-high); overflow: hidden; }
+.save-track i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--primary); transition: width 300ms var(--ease); }
+.save-prog.err .save-track i { background: var(--danger); }
+.ph-state { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ph-state.up { background: rgba(255,255,255,0.92); color: var(--on-surface); }
+.ph-state.ok { background: #e3f3e1; color: #1d5e22; }
+.ph-state.err { background: var(--danger-container); color: var(--danger); }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--outline-variant); border-top-color: var(--primary); animation: spin 700ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sheet.saving .sheet-body { pointer-events: none; }
+.saved-ok { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 36px 0 40px; text-align: center; animation: fadein 200ms var(--ease); }
+.saved-ic { width: 72px; height: 72px; border-radius: 24px; display: flex; align-items: center; justify-content: center; background: #e3f3e1; color: #1d5e22; }
+.saved-ic .ic { width: 40px; height: 40px; }
+.pin.pop { animation: pinpop 700ms var(--ease); }
+@keyframes pinpop { 0% { transform: scale(1); } 30% { transform: scale(1.35) translateY(-8px); } 60% { transform: scale(0.95); } 100% { transform: scale(1); } }

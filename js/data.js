@@ -334,9 +334,9 @@ class SupabaseStore {
     const sb = await this.client();
     this.check(await sb.from('photos').delete().eq('id', photo.id));
   }
-  async listHistory(placeId) {
+  async listHistory() {
     const sb = await this.client();
-    return this.check(await sb.from('history').select('id, at, who, action, entity, data, old').eq('place_id', placeId).order('at', { ascending: false }).limit(100));
+    return this.check(await sb.from('history').select('id, at, who, action, entity, place_id, data, old').order('at', { ascending: false }).limit(100));
   }
   async listTrash() {
     const sb = await this.client();

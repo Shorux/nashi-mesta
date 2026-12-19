@@ -554,7 +554,6 @@ async function openCard(id) {
     html += '</div>';
   }
   if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
-  if (store.mode !== 'demo') html += `<button class="btn text history-link" data-act="history">${icon('history', 's')}История изменений</button>`;
   openSheet('card', html);
   $('#sheet').dataset.place = p.id;
 
@@ -608,7 +607,6 @@ async function onCardAction(act, btn) {
   if (act === 'went') return openVisitForm(p, null, { convert: true });
   if (act === 'edit') return openPlaceForm({ place: p });
   if (act === 'edit-visit') return openVisitForm(p, p.visits.find((v) => v.id === btn.dataset.id));
-  if (act === 'history') return openHistory(p);
   if (act === 'delete') {
     const ok = await confirmDialog(`Удалить «${p.title}»?`, p.kind === 'were' ? 'Визиты и фото удалятся вместе с ним. Вернуть можно из корзины 30 дней.' : 'Булавка исчезнет с карты.');
     if (!ok) return;
@@ -692,6 +690,7 @@ function ratingField(n) {
 }
 
 const formFoot = (saveLabel = 'Сохранить') =>
+  `<div class="save-prog" id="save-prog" hidden><div class="save-step" id="save-step"></div><div class="save-track"><i id="save-bar"></i></div></div>` +
   `<div class="btn-row"><button class="btn tonal" data-form="cancel">Отмена</button><button class="btn filled" data-form="save" id="save-btn">${saveLabel}</button></div>`;
 
 /* Место: создать или изменить */
@@ -730,7 +729,8 @@ function openPlaceForm({ place = null, lngLat = null }) {
         <div style="margin-top:14px">${ratingField(0)}</div>
       </div>` : ''}
     </form>`;
-  openSheet('form', html, formFoot(isNew ? 'Сохранить' : 'Сохранить'), { modal: false });
+  form.saveLabel = 'Сохранить';
+  openSheet('form', html, formFoot('Сохранить'), { modal: false });
   if (isNew) renderPhotos();
 }
 
@@ -762,7 +762,8 @@ function openVisitForm(place, visit, { convert = false } = {}) {
       <div style="margin-top:14px">${ratingField(form.hearts)}</div>
       ${visit ? `<button type="button" class="btn danger-text wide" style="margin-top:16px" id="del-visit">${icon('delete', 's')}Удалить визит</button>` : ''}
     </form>`;
-  openSheet('form', html, formFoot(convert ? 'Сохранить визит' : 'Сохранить'));
+  form.saveLabel = convert ? 'Сохранить визит' : 'Сохранить';
+  openSheet('form', html, formFoot(form.saveLabel));
   renderPhotos();
   form.photos.forEach(async (ph) => {
     ph.url = await store.getPhotoUrl(ph.photo.path);
@@ -774,13 +775,22 @@ function renderPhotos() {
   const grid = $('#photos-grid');
   if (!grid || !form) return;
   const tiles = form.photos.map(
-    (ph, i) => `<div class="ph">${ph.url ? `<img src="${esc(ph.url)}" alt="">` : '<span class="ph-busy">Сжимаем…</span>'}
-      ${ph.url ? `<button type="button" class="ph-remove" data-rm="${i}">Убрать</button>` : ''}</div>`,
+    (ph, i) => `<div class="ph ${ph.state || ''}">${ph.url ? `<img src="${esc(ph.url)}" alt="">` : '<span class="ph-busy">Сжимаем…</span>'}
+      ${ph.state === 'up' ? '<span class="ph-state up"><i class="spin"></i>Загружаю</span>'
+        : ph.state === 'ok' ? `<span class="ph-state ok">${icon('check', 'xs')}Загружено</span>`
+        : ph.state === 'err' ? '<span class="ph-state err">Не загрузилось</span>'
+        : ph.url && !S.saving ? `<button type="button" class="ph-remove" data-rm="${i}">Убрать</button>` : ''}</div>`,
   );
   if (form.photos.length < MAX_PHOTOS) {
     tiles.push(`<button type="button" class="ph-add" id="ph-add">${icon('photo')}${form.photos.length ? 'Ещё фото' : 'Добавить'}</button>`);
   }
   grid.innerHTML = tiles.join('');
+  const btn = $('#save-btn');
+  if (btn && !S.saving) {
+    const wait = form.photos.filter((p) => !p.url).length;
+    btn.disabled = wait > 0;
+    btn.textContent = wait ? `Сжимаю фото (${wait})…` : form.saveLabel || 'Сохранить';
+  }
 }
 
 async function addFiles(files) {
@@ -821,68 +831,130 @@ function validateVisit(o) {
 }
 
 async function saveForm() {
-  if (!form) return;
+  if (!form || S.saving) return;
   if (form.photos.some((p) => !p.url)) return toast('Подожди, фото ещё сжимаются');
   const o = readForm();
-  const btn = $('#save-btn');
   const f = form;
-  try {
-    if (f.type === 'place') {
-      if (!o.title) {
-        $('[name=title]').focus();
-        return toast('Дай месту название');
-      }
-      const isNew = !f.place;
-      if (isNew && f.kind === 'were') {
-        const err = validateVisit(o);
-        if (err) return toast(err);
-      }
-      btn.disabled = true;
-      btn.textContent = 'Сохраняем…';
-      const ll = f.lngLat || { lng: f.place.lng, lat: f.place.lat };
-      const saved = await store.savePlace({
-        id: f.place?.id, kind: f.kind, title: o.title, emoji: f.emoji, special: f.special, lat: ll.lat, lng: ll.lng, created_by: S.who,
-      });
-      if (isNew && f.kind === 'were') {
-        await saveVisitData(saved.id, null, o, f);
-      }
-      if (f.hearts !== (f.place?.ratings[S.who] || 0) && (f.kind === 'were' || f.place?.kind === 'were')) await store.setRating(saved.id, S.who, f.hearts);
-      dropDraft();
-      await reload();
-      toast(isNew ? 'Булавка на месте' : 'Сохранено');
-      openCard(saved.id);
-    } else {
+  // проверки до начала
+  if (f.type === 'place') {
+    if (!o.title) {
+      $('[name=title]').focus();
+      return toast('Дай месту название');
+    }
+    if (!f.place && f.kind === 'were') {
       const err = validateVisit(o);
       if (err) return toast(err);
-      btn.disabled = true;
-      btn.textContent = 'Сохраняем…';
-      if (f.convert) await store.savePlace({ id: f.place.id, kind: 'were' });
-      await saveVisitData(f.place.id, f.visit, o, f);
-      if (f.hearts !== (f.place.ratings[S.who] || 0)) await store.setRating(f.place.id, S.who, f.hearts);
-      await reload();
-      toast(f.convert ? 'Ура! Теперь это наше место' : 'Визит сохранён');
-      openCard(f.place.id);
     }
+  } else {
+    const err = validateVisit(o);
+    if (err) return toast(err);
+  }
+  const newPhotos = f.photos.filter((p) => p.blob && !p.uploaded).length;
+  const withVisit = f.type === 'visit' || (!f.place && f.kind === 'were');
+  const total = 1 + (withVisit ? 1 : 0) + newPhotos;
+  let done = 0;
+  const step = (text) => {
+    $('#save-prog').hidden = false;
+    $('#save-step').textContent = text;
+    $('#save-bar').style.width = `${Math.max(6, Math.round((done / total) * 100))}%`;
+    $('#save-btn').textContent = 'Сохраняю…';
+  };
+  S.saving = true;
+  $('#save-btn').disabled = true;
+  $('#sheet').classList.add('saving');
+  renderPhotos();
+  try {
+    let placeId = f.place?.id || f.savedPlaceId;
+    if (f.type === 'place') {
+      step(f.place ? 'Сохраняю место…' : 'Ставлю булавку…');
+      const ll = f.lngLat || { lng: f.place.lng, lat: f.place.lat };
+      if (!f.savedPlaceId) {
+        const saved = await store.savePlace({
+          id: f.place?.id, kind: f.kind, title: o.title, emoji: f.emoji, special: f.special, lat: ll.lat, lng: ll.lng, created_by: S.who,
+        });
+        placeId = f.savedPlaceId = saved.id;
+      }
+    } else {
+      step('Сохраняю визит…');
+      if (f.convert && !f.converted) {
+        await store.savePlace({ id: f.place.id, kind: 'were' });
+        f.converted = true;
+      }
+    }
+    done++;
+    if (withVisit) {
+      if (f.type === 'place') step('Сохраняю визит…');
+      await saveVisitData(placeId, f.visit, o, f, (i, n) => {
+        step(`Загружаю фото ${i} из ${n}…`);
+        if (i === 1) $('#photos-grid')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, () => { done++; step('Загружаю фото…'); });
+      done++;
+    }
+    const kindWere = f.kind === 'were' || f.place?.kind === 'were' || f.type === 'visit';
+    if (kindWere && f.hearts !== (f.place?.ratings[S.who] || 0)) await store.setRating(placeId, S.who, f.hearts);
+    done = total;
+    step('Готово');
+    if (f.type === 'place') dropDraft();
+    await reload();
+    S.saving = false;
+    const ph = f.photos.filter((p) => p.uploaded).length;
+    const title = f.type === 'place' ? (f.place ? 'Место сохранено' : 'Булавка на карте') : f.convert ? 'Теперь это наше место' : 'Визит сохранён';
+    showSaved(title, ph ? `и ${plural(ph, 'фото', 'фото', 'фото')}` : '', placeId);
   } catch (e) {
-    toast('Не сохранилось: ' + e.message);
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = 'Сохранить';
-    }
+    S.saving = false;
+    $('#sheet').classList.remove('saving');
+    for (const p of f.photos) if (p.state === 'up') p.state = 'err';
+    renderPhotos();
+    $('#save-step').textContent = 'Не всё сохранилось. Проверь интернет и нажми «Повторить»';
+    $('#save-prog').classList.add('err');
+    const btn = $('#save-btn');
+    btn.disabled = false;
+    btn.textContent = 'Повторить';
+    console.warn("save", e);
   }
 }
-
-async function saveVisitData(placeId, visit, o, f) {
+function showSaved(title, sub, placeId) {
+  const body = $('#sheet-body');
+  $('#sheet-foot').hidden = true;
+  body.innerHTML = `<div class="saved-ok"><span class="saved-ic">${icon('check')}</span><h2 class="sheet-title" id="sheet-title">${esc(title)}</h2>${sub ? `<p class="note">${esc(sub)} сохранены</p>` : ''}</div>`;
+  vibrate(20);
+  setTimeout(() => {
+    $('#sheet').classList.remove('saving');
+    openCard(placeId);
+    const m = S.markers.get(placeId);
+    const el = m && m.getElement().firstElementChild;
+    if (el) {
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
+    }
+  }, 1100);
+}
+async function saveVisitData(placeId, visit, o, f, onPhoto = () => {}, onPhotoDone = () => {}) {
   const data = { visited_on: o.visited_on, note: o.note || '', album_url: o.album_url || '', created_by: S.who };
-  let v;
-  if (visit) v = await store.updateVisit({ id: visit.id, ...data, created_by: undefined });
-  else v = await store.addVisit(placeId, data);
-  const vid = visit ? visit.id : v.id;
+  let vid = visit ? visit.id : f.savedVisitId;
+  if (visit && !f.visitSaved) {
+    await store.updateVisit({ id: visit.id, ...data, created_by: undefined });
+    f.visitSaved = true;
+  } else if (!vid) {
+    const v = await store.addVisit(placeId, data);
+    vid = f.savedVisitId = v.id;
+  }
   for (const ph of f.removed || []) await store.removePhoto(ph);
-  let pos = 0;
-  for (const ph of f.photos) {
-    if (ph.blob) await store.uploadPhoto(vid, ph.blob, pos);
-    pos++;
+  f.removed = [];
+  const todo = f.photos.filter((p) => p.blob && !p.uploaded);
+  let i = 0;
+  for (const [pos, ph] of f.photos.entries()) {
+    if (!ph.blob || ph.uploaded) continue;
+    i++;
+    onPhoto(i, todo.length);
+    ph.state = 'up';
+    renderPhotos();
+    await store.uploadPhoto(vid, ph.blob, pos);
+    ph.uploaded = true;
+    ph.state = 'ok';
+    renderPhotos();
+    onPhotoDone();
   }
 }
 
@@ -984,7 +1056,7 @@ function openMe() {
     <div class="place-head">
       <span class="avatar ${S.who === 'Шохида' ? 'h' : 's'}" style="width:56px;height:56px;border-radius:18px;font-size:28px">${face(S.who)}</span>
       <div class="place-head-main"><h2 class="place-title" id="sheet-title">${S.who}</h2>
-        <p class="note" style="margin-top:2px">Сердечки ставятся от тебя</p></div>
+        <p class="note" style="margin-top:2px;text-align:left">Сердечки ставятся от тебя</p></div>
     </div>
     <div class="menu" style="margin-top:20px">
       <button class="menu-item" data-me="swap"><span class="menu-ic">${icon('swap')}</span>
@@ -998,6 +1070,8 @@ function openMe() {
     <div class="menu" style="margin-top:20px">
       ${store.mode === 'demo' ? `<button class="menu-item" data-me="reset"><span class="menu-ic">${icon('restore')}</span>
         <span class="menu-main"><b>Сбросить демо</b><span>Вернуть примеры мест</span></span></button>` : ''}
+      ${store.mode !== 'demo' ? `<button class="menu-item" data-me="history"><span class="menu-ic">${icon('history')}</span>
+        <span class="menu-main"><b>История изменений</b><span>Кто что добавил и поменял</span></span></button>` : ''}
       ${store.mode !== 'demo' ? `<button class="menu-item" data-me="trash"><span class="menu-ic">${icon('delete')}</span>
         <span class="menu-main"><b>Корзина</b><span>Удалённое за 30 дней можно вернуть</span></span></button>` : ''}
       <button class="menu-item" data-me="logout"><span class="menu-ic">${icon('logout')}</span>
@@ -1016,6 +1090,8 @@ async function onMe(act) {
   } else if (act === 'reset') {
     resetDemo();
     location.reload();
+  } else if (act === 'history') {
+    openHistory();
   } else if (act === 'trash') {
     openTrash();
   } else if (act === 'logout') {
@@ -1196,19 +1272,26 @@ function historyLine(h) {
   const at = new Date(h.at);
   const when = at.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return `<div class="hist-row"><span class="avatar mini ${who === 'Шохида' ? 'h' : 's'}">${face(who)}</span>
-    <span class="hist-main"><b>${esc(who)}</b> ${esc(what)}<span class="hist-at">${esc(when)}</span></span></div>`;
+    <span class="hist-main"><b>${esc(who)}</b> ${esc(what)}<span class="hist-at">${esc(placeName(h))}${esc(when)}</span></span></div>`;
 }
-async function openHistory(p) {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История</h2><p class="note" style="margin:4px 0 12px">${esc(p.title)}</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
+const histTitles = new Map();
+function placeName(h) {
+  const p = S.places.find((x) => x.id === h.place_id);
+  const t = p ? p.title : histTitles.get(h.place_id) || '';
+  return t ? t + ' · ' : '';
+}
+async function openHistory() {
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История изменений</h2><p class="note" style="margin:4px 0 12px;text-align:left">Последние 100 изменений по всем местам</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
   try {
-    const rows = await store.listHistory(p.id);
+    const rows = await store.listHistory();
+    for (const r of rows) if (r.entity === 'place' && (r.data || r.old)?.title) histTitles.set(r.place_id, (r.data || r.old).title);
     $('#hist-list').innerHTML = rows.length ? `<div class="hist">${rows.map(historyLine).join('')}</div>` : '<p class="note">Пока изменений нет</p>';
   } catch (e) {
     $('#hist-list').innerHTML = `<p class="note">Не загрузилось: ${esc(e.message)}</p>`;
   }
 }
 async function openTrash() {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note" style="margin:4px 0 12px">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note" style="margin:4px 0 12px;text-align:left">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
   const draw = async () => {
     const rows = await store.listTrash();
     $('#trash-list').innerHTML = rows.length
