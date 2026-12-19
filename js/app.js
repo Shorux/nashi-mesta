@@ -187,9 +187,16 @@ async function initMap() {
   }
   S.map = map;
   window.__map = map;
-  // авторство карты (лицензия OpenStreetMap) — свёрнуто в значок «i»
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
-  map.once('load', () => $('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+  // авторство карты (лицензия OpenStreetMap) — за кнопкой «i»
+  $('#attrib-btn').onclick = () => {
+    const pop = $('#attrib-pop');
+    pop.hidden = !pop.hidden;
+    $('#attrib-btn').setAttribute('aria-expanded', String(!pop.hidden));
+  };
+  map.on('movestart', () => {
+    $('#attrib-pop').hidden = true;
+    $('#attrib-btn').setAttribute('aria-expanded', 'false');
+  });
   setupLongPress(map);
   setupLocate(map);
   let raf = 0;
@@ -518,6 +525,8 @@ function setView(v) {
   });
   $('#list').hidden = v !== 'list';
   $('#locate-btn').hidden = v === 'list';
+  $('#attrib-btn').hidden = v === 'list';
+  if (v === 'list') $('#attrib-pop').hidden = true;
   if (v === 'list') {
     $('#hint').hidden = true;
     closeSheet();

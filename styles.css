@@ -618,11 +618,11 @@ body.viewing { overflow: hidden; }
   background: none; border: 0; border-radius: 0; pointer-events: none;
 }
 .bar-pill {
-  pointer-events: auto; height: 60px; padding: 6px; display: flex; align-items: center; gap: 2px;
+  pointer-events: auto; height: 64px; padding: 6px; display: flex; align-items: center; gap: 2px;
   background: var(--card); border: 1px solid var(--hair); border-radius: 30px;
 }
 .bar-item {
-  height: 48px; min-width: 52px; padding: 0 14px; flex-direction: row; gap: 8px; border-radius: 24px;
+  height: 52px; min-width: 52px; padding: 0 16px; flex-direction: row; gap: 8px; border-radius: 26px;
   color: var(--on-surface-variant); font-size: 15px; font-weight: 700;
   transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
 }
@@ -630,11 +630,12 @@ body.viewing { overflow: hidden; }
 .bar-item .bar-label { display: none; max-width: 110px; }
 .bar-item.active { background: var(--primary-container); color: var(--on-primary-container); }
 .bar-item.active .bar-label { display: block; }
+.bar-item:not(.active) { width: 52px; padding: 0; justify-content: center; }
 .bar-item .avatar.mini { width: 28px; height: 28px; font-size: 17px; }
 .bar-fab {
   pointer-events: auto; flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0;
   background: var(--primary); color: var(--on-primary);
-  box-shadow: 0 0 0 4px rgba(122, 82, 51, 0.22);
+  box-shadow: 0 0 0 3px rgba(122, 82, 51, 0.18);
   display: flex; align-items: center; justify-content: center;
 }
 .bar-fab .ic { width: 30px; height: 30px; }
@@ -644,7 +645,7 @@ body.viewing { overflow: hidden; }
 
 /* где я: кнопка над навбаром справа и точка на карте */
 .locate {
-  position: absolute; z-index: 20; right: calc(16px + var(--safe-r));
+  position: absolute; z-index: 20; right: calc(24px + var(--safe-r));
   bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 12px);
   width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--hair);
   background: var(--card); color: var(--on-surface); display: flex; align-items: center; justify-content: center;
@@ -656,12 +657,17 @@ body.viewing { overflow: hidden; }
 .me-dot::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; background: rgba(26,115,232,.22); animation: mepulse 2s ease-out infinite; }
 @keyframes mepulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 
-/* значок «i» с авторством карты: слева над навбаром, напротив кнопки «Где я» */
-.maplibregl-ctrl-bottom-left { bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 12px); left: calc(10px + var(--safe-l)); }
-.maplibregl-ctrl-attrib.maplibregl-compact { margin: 0; background: rgba(255,255,255,.85); font-size: 11px; }
-.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { opacity: .55; }
-
-
-/* группа булавок: число мест вместо эмодзи */
-.pin.cluster .pin-face { font-size: 17px; font-weight: 800; font-family: inherit; background: var(--primary); color: #fff; }
-.pin.cluster.want .pin-face { background: var(--want, #6b4bb3); }
+/* «i» — авторство карты (лицензия OpenStreetMap): кнопка слева, зеркально «Где я» */
+.attrib-btn {
+  right: auto; left: calc(24px + var(--safe-l)); width: 36px; height: 36px;
+  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 18px); /* центр на одной линии с «Где я» */
+  background: rgba(255, 255, 255, 0.8); font: 700 16px/1 Georgia, serif; color: var(--on-surface-variant);
+}
+.attrib-btn::after { content: ''; position: absolute; inset: -6px; } /* цель касания 48 px */
+.attrib-pop {
+  position: absolute; z-index: 21; left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r));
+  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 72px);
+  padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--hair);
+  font-size: 13px; line-height: 1.5; color: var(--on-surface-variant);
+}
+.attrib-pop a { color: var(--primary); font-weight: 600; }
