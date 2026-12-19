@@ -657,23 +657,12 @@ body.viewing { overflow: hidden; }
 .me-dot::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; background: rgba(26,115,232,.22); animation: mepulse 2s ease-out infinite; }
 @keyframes mepulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 
-/* «i» — авторство карты (лицензия OpenStreetMap): кнопка слева, зеркально «Где я» */
-.attrib-btn {
-  right: auto; left: calc(24px + var(--safe-l)); width: 36px; height: 36px;
-  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 18px); /* центр на одной линии с «Где я» */
-  background: rgba(255, 255, 255, 0.8); font: 700 16px/1 Georgia, serif; color: var(--on-surface-variant);
-}
-.attrib-btn::after { content: ''; position: absolute; inset: -6px; } /* цель касания 48 px */
-.attrib-pop {
-  position: absolute; z-index: 21; left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r));
-  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 72px);
-  padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--hair);
-  font-size: 13px; line-height: 1.5; color: var(--on-surface-variant);
-}
-.attrib-pop a { color: var(--primary); font-weight: 600; }
 
 /* навбар по центру: капсула и «+» вместе; «Где я» над «+», «i» над левым краем капсулы */
 .bar { justify-content: center; }
 .bar-side { position: relative; pointer-events: none; display: flex; }
 .bar .locate { pointer-events: auto; bottom: calc(100% + 12px); right: 8px; }
-.bar .attrib-btn { right: auto; left: 6px; bottom: calc(100% + 18px); }
+
+/* авторство карты (лицензия OpenStreetMap) — внизу профиля */
+.credits { font-size: 12px; line-height: 1.5; margin-top: 18px; }
+.credits a { color: inherit; text-decoration: underline; }

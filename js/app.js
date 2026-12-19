@@ -187,16 +187,6 @@ async function initMap() {
   }
   S.map = map;
   window.__map = map;
-  // авторство карты (лицензия OpenStreetMap) — за кнопкой «i»
-  $('#attrib-btn').onclick = () => {
-    const pop = $('#attrib-pop');
-    pop.hidden = !pop.hidden;
-    $('#attrib-btn').setAttribute('aria-expanded', String(!pop.hidden));
-  };
-  map.on('movestart', () => {
-    $('#attrib-pop').hidden = true;
-    $('#attrib-btn').setAttribute('aria-expanded', 'false');
-  });
   setupLongPress(map);
   setupLocate(map);
   let raf = 0;
@@ -525,8 +515,6 @@ function setView(v) {
   });
   $('#list').hidden = v !== 'list';
   $('#locate-btn').hidden = v === 'list';
-  $('#attrib-btn').hidden = v === 'list';
-  if (v === 'list') $('#attrib-pop').hidden = true;
   if (v === 'list') {
     $('#hint').hidden = true;
     closeSheet();
@@ -1296,7 +1284,8 @@ function openMe() {
         <span class="menu-main"><b>Корзина</b><span>Удалённое за 30 дней можно вернуть</span></span></button>` : ''}
       <button class="menu-item" data-me="logout"><span class="menu-ic">${icon('logout')}</span>
         <span class="menu-main"><b>Выйти</b><span>Понадобится общий пароль</span></span></button>
-    </div>`;
+    </div>
+    <p class="note credits">Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, данные © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a></p>`;
   openSheet('me', html);
 }
 
