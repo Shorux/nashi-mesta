@@ -539,6 +539,8 @@ a { color: var(--primary); }
 .field-btn { height: 40px; border-radius: 10px; }
 .chip, .chips .chip { height: 40px; border-radius: 10px; background: var(--card); border: 1px solid var(--hair); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .list .chip { background: var(--card); border: 1px solid var(--hair); }
+.chip.on, .chips .chip.on, .list .chip.on { background: var(--primary-container); color: var(--on-primary-container); border: 1.5px solid var(--primary); font-weight: 700; }
+.chip .chk { width: 18px; height: 18px; margin-left: -2px; color: var(--primary); flex: none; }
 /* плавающая панель: сплошная, тонкая линия, без размытия */
 .bar { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--hair); border-radius: 22px; }
 .bar-ind { border-radius: 11px; }

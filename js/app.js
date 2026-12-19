@@ -374,7 +374,7 @@ function renderChips() {
   for (const k of emojis) html += chip('emoji:' + k.e, `<span class="emo">${k.e}</span>${k.t}`, f.emoji === k.e);
   $('#chips').innerHTML = html;
 }
-const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${label}</button>`;
+const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${on ? icon('check', 'chk') : ''}${label}</button>`;
 
 function onChip(key) {
   const f = S.filter;
