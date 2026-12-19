@@ -693,3 +693,11 @@ body.viewing { overflow: hidden; }
 }
 .update-bar .btn { min-height: 44px; padding: 0 16px; background: var(--primary-container); color: var(--on-primary-container); }
 @media (min-width: 720px) { .update-bar { left: 50%; right: auto; width: 420px; transform: translateX(-50%); } }
+
+/* «Куда пойдём?», маршрут, «В этот день» */
+.chips .pick-chip { font-weight: 700; color: var(--on-primary-container); }
+.pick-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 6px 6px 6px 14px; border-radius: 16px; background: var(--want-container); font-weight: 700; font-size: 15px; }
+.pick-bar .btn { min-height: 40px; height: 40px; padding: 0 14px; border-radius: 10px; background: var(--card); }
+.otd-kicker { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--primary); margin-bottom: 12px; }
+.otd-img { width: 100%; height: 220px; object-fit: cover; border-radius: var(--r-l); background: var(--surface-high); margin-bottom: 14px; display: block; }
+.otd-emoji { height: 140px; display: flex; align-items: center; justify-content: center; font-size: 64px; border-radius: var(--r-l); background: var(--card); margin-bottom: 14px; }

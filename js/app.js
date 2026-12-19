@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219184046';
-import { buildStyle } from './map-style.js?v=20261219184046';
-import { parseLocation } from './links.js?v=20261219184046';
-import { compressImage } from './image.js?v=20261219184046';
+import { createStore, resetDemo } from './data.js?v=20261219213031';
+import { buildStyle } from './map-style.js?v=20261219213031';
+import { parseLocation } from './links.js?v=20261219213031';
+import { compressImage } from './image.js?v=20261219213031';
 
-const APP_V = '20261219184046'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219213031'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -152,6 +152,7 @@ async function startApp() {
   await initMap();
   await reload();
   maybeHint();
+  setTimeout(() => { if (!S.sheetKind && S.view === 'map') memoryOfDay(); }, 1500);
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -478,6 +479,7 @@ function renderChips() {
   const emojis = KINDS.filter((k) => pool.some((p) => p.emoji === k.e) || f.emoji === k.e);
   let html = '';
   if (!inList) {
+    html += `<button class="chip pick-chip" data-chip="pick" aria-label="Куда пойдём? Случайное место из «Хотим»">🎲 Куда пойдём?</button><span class="chip-sep"></span>`;
     html += chip('kind:all', 'Все', f.kind === 'all');
     html += chip('kind:were', '<span class="dot were"></span>Были', f.kind === 'were');
     html += chip('kind:want', '<span class="dot want"></span>Хотим', f.kind === 'want');
@@ -492,6 +494,7 @@ function renderChips() {
 const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${on ? icon('check', 'chk') : ''}${label}</button>`;
 
 function onChip(key) {
+  if (key === 'pick') return pickPlace();
   const f = S.filter;
   if (key.startsWith('kind:')) {
     f.kind = key.slice(5);
@@ -715,7 +718,7 @@ function setupSheetDrag() {
 
 /* ───────────── карточка места ───────────── */
 
-async function openCard(id) {
+async function openCard(id, { pick = false } = {}) {
   const p = placeById(id);
   if (!p) return;
   if (S.draft) dropDraft();
@@ -733,6 +736,9 @@ async function openCard(id) {
   ].join('');
 
   let html = '';
+  if (pick) {
+    html += `<div class="pick-bar"><span>🎲 Может, сюда?</span><button type="button" class="btn tonal" data-act="repick">${icon('shuffle', 's')}Другое</button></div>`;
+  }
   if (photos.length) {
     html += `<div class="carousel-wrap"><div class="carousel" id="carousel">${photos.map((ph, i) => `<img alt="Фото ${i + 1} из ${photos.length}" data-ph="${i}">`).join('')}</div>
       ${photos.length > 1 ? `<button type="button" class="carousel-all" data-grid="1">${icon('grid', 's')}Все фото · ${photos.length}</button>
@@ -750,6 +756,10 @@ async function openCard(id) {
   if (were) html += `<button class="btn filled wide" data-act="add-visit">${icon('add')}Добавить визит</button>`;
   else html += `<button class="btn filled wide" data-act="went">${icon('check')}Мы сходили!</button>`;
   html += `<div class="btn-row">
+      <button class="btn tonal" data-act="route">${icon('route', 's')}Маршрут</button>
+      <button class="btn tonal" data-act="taxi">${icon('taxi', 's')}Такси</button>
+    </div>
+    <div class="btn-row">
       <button class="btn tonal" data-act="edit">${icon('edit', 's')}Изменить</button>
       <button class="btn danger-text" data-act="delete">${icon('delete', 's')}Удалить</button>
     </div></div>`;
@@ -900,6 +910,9 @@ async function onCardAction(act, btn) {
   const p = placeById($('#sheet').dataset.place);
   if (!p) return;
   if (act === 'add-visit') return openVisitForm(p, null);
+  if (act === 'route') return window.open(`https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto`, '_blank', 'noopener');
+  if (act === 'taxi') return window.open(`https://3.redirect.appmetrica.yandex.com/route?end-lat=${p.lat}&end-lon=${p.lng}&appmetrica_tracking_id=1178268795219780156&ref=nashimesta`, '_blank', 'noopener');
+  if (act === 'repick') return pickPlace(p.id);
   if (act === 'went') return openVisitForm(p, null, { convert: true });
   if (act === 'edit') return openPlaceForm({ place: p });
   if (act === 'edit-visit') return openVisitForm(p, p.visits.find((v) => v.id === btn.dataset.id));
@@ -1655,3 +1668,54 @@ $('#update-btn').onclick = () => location.reload();
 setInterval(checkUpdate, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkUpdate());
 setTimeout(checkUpdate, 15000);
+
+
+/* ───────────── «Куда пойдём?»: случайное место из «Хотим» ───────────── */
+function pickPlace(notId = null) {
+  const wants = S.places.filter((p) => p.kind === 'want');
+  if (!wants.length) return toast('Сначала добавьте места в «Хотим»');
+  const pool = wants.length > 1 ? wants.filter((p) => p.id !== notId) : wants;
+  const p = pool[Math.floor(Math.random() * pool.length)];
+  if (S.filter.kind === 'were') {
+    S.filter.kind = 'all';
+    renderChips();
+    renderMarkers();
+  }
+  vibrate(15);
+  openCard(p.id, { pick: true });
+}
+
+/* ───────────── «В этот день»: раз в день — визит ровно месяц(ы) или год(ы) назад ───────────── */
+function memoryOfDay() {
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  if (localStorage.getItem('nm.otd') === today) return;
+  const d = now.getDate();
+  const m = now.getMonth();
+  const y = now.getFullYear();
+  let best = null;
+  for (const p of S.places) {
+    for (const v of p.visits || []) {
+      if (!v.visited_on) continue;
+      const [vy, vm, vd] = v.visited_on.split('-').map(Number);
+      if (vd !== d) continue;
+      const months = (y - vy) * 12 + (m - (vm - 1));
+      if (months < 1) continue;
+      if (!best || months < best.months || (months === best.months && v.photos?.length > best.v.photos?.length)) best = { p, v, months };
+    }
+  }
+  if (!best) return;
+  localStorage.setItem('nm.otd', today);
+  const { p, v, months } = best;
+  const ago = months % 12 === 0 ? (months === 12 ? 'Год назад' : `${plural(months / 12, 'год', 'года', 'лет')} назад`) : `${plural(months, 'месяц', 'месяца', 'месяцев')} назад`;
+  const ph = (v.photos || [])[0];
+  const html = `<div class="otd">
+      <div class="otd-kicker">${icon('history', 's')}В этот день · ${esc(ago)}</div>
+      ${ph ? '<img class="otd-img" id="otd-img" alt="">' : `<div class="otd-emoji">${esc(p.emoji)}</div>`}
+      <h2 class="sheet-title" id="sheet-title">${esc(p.title)}</h2>
+      <p class="note" style="text-align:left;margin-top:4px">${esc(fmtDate(v.visited_on))}${v.note ? ' · ' + esc(v.note) : ''}</p>
+      <button class="btn filled wide" data-open="${p.id}" style="margin-top:16px">Открыть место</button>
+    </div>`;
+  openSheet('otd', html);
+  if (ph) store.getPhotoUrl(ph.path).then((u) => { const img = $('#otd-img'); if (img) img.src = u; }).catch(() => {});
+}
