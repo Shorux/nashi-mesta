@@ -521,6 +521,7 @@ function setView(v) {
     renderList();
   }
   renderChips();
+  syncBack();
 }
 
 async function renderList() {
@@ -583,6 +584,7 @@ function openSheet(kind, html, foot = '', { modal = false } = {}) {
   sheet.classList.toggle('form', kind === 'form');
   sheet.style.transform = '';
   requestAnimationFrame(() => sheet.classList.add('open'));
+  syncBack();
 }
 
 function closeSheet() {
@@ -593,7 +595,42 @@ function closeSheet() {
   if (was && S.draft && !S.move) dropDraft();
   if (S.selected) selectPin(null);
   revokeFormUrls();
+  syncBack();
 }
+
+/* ───────────── жест «назад» Android ─────────────
+   Пока открыто что-то поверх карты (фото, диалог, лист, список, перенос булавки), в истории лежит одна
+   «защитная» запись. «Назад» снимает её — закрываем верхний слой и, если ещё что-то открыто, кладём снова.
+   Когда всё закрыли кнопкой, сами убираем запись, чтобы следующий «назад» не пропал впустую. */
+let backPending = false;
+const anyOpen = () => !!(($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view === 'list');
+function syncBack() {
+  queueMicrotask(() => {
+    if (backPending) return;
+    const guard = history.state && history.state.nm;
+    if (anyOpen() && !guard) history.pushState({ nm: 1 }, '');
+    else if (!anyOpen() && guard) {
+      backPending = true;
+      history.back();
+    }
+  });
+}
+function closeTopLayer() {
+  if ($('#viewer') && !$('#viewer').hidden) return closeViewer();
+  if (!$('#dialog').hidden) return $('#dialog-cancel').click();
+  if (S.move) return endMove(false);
+  if (S.sheetKind) return closeSheet();
+  if (S.view === 'list') return setView('map');
+}
+window.addEventListener('popstate', () => {
+  if (backPending) {
+    backPending = false;
+    syncBack(); // пока ждали, могло открыться новое
+    return;
+  }
+  closeTopLayer();
+  syncBack();
+});
 
 function setupSheetDrag() {
   const grip = $('#sheet-grip');
@@ -704,7 +741,7 @@ function viewerEl() {
   document.body.append(el);
   el.addEventListener('click', (e) => {
     const t = e.target;
-    if (t.closest('[data-vclose]')) return history.state?.viewer ? history.back() : closeViewer();
+    if (t.closest('[data-vclose]')) return closeViewer();
     if (t.closest('[data-vgrid]')) return showGrid();
     const cell = t.closest('[data-cell]');
     if (cell) return showStrip(+cell.dataset.cell);
@@ -713,9 +750,6 @@ function viewerEl() {
       const strip = $('#v-strip');
       strip.scrollBy({ left: +nav.dataset.vnav * strip.clientWidth, behavior: 'smooth' });
     }
-  });
-  window.addEventListener('popstate', () => {
-    if (!el.hidden) closeViewer();
   });
   return el;
 }
@@ -727,7 +761,7 @@ function openViewer(p, i = 0, grid = false) {
   const el = viewerEl();
   el.hidden = false;
   document.body.classList.add('viewing');
-  history.pushState({ viewer: 1 }, '');
+  syncBack();
   photos.forEach(async (ph, k) => {
     V.urls[k] = await store.getPhotoUrl(ph.path).catch(() => '');
     for (const img of $$(`#viewer img[data-k="${k}"]`)) img.src = V.urls[k];
@@ -742,6 +776,7 @@ function closeViewer() {
   el.innerHTML = '';
   document.body.classList.remove('viewing');
   V = null;
+  syncBack();
 }
 const vTop = (mid, right = '') => `<div class="v-top"><button type="button" class="v-btn" data-vclose="1" aria-label="Закрыть">${icon('close')}</button>
   <span class="v-title">${mid}</span>${right || '<span class="v-btn-gap"></span>'}</div>`;
@@ -1173,6 +1208,7 @@ function startMove(place) {
   if (!m) return;
   closeSheet();
   S.move = { place, marker: m, orig: m.getLngLat() };
+  syncBack();
   m.setDraggable(true);
   const inner = m.getElement().firstElementChild;
   inner.classList.add('selected');
@@ -1191,6 +1227,7 @@ async function endMove(save) {
   if (!mv) return;
   S.move = null;
   mv.marker.setDraggable(false);
+  syncBack();
   $('#chips').hidden = false;
   $('#movebar').hidden = true;
   if (save) {
@@ -1317,8 +1354,10 @@ function confirmDialog(title, text) {
     $('#dialog-title').textContent = title;
     $('#dialog-text').textContent = text;
     $('#dialog').hidden = false;
+    syncBack();
     const done = (v) => {
       $('#dialog').hidden = true;
+      syncBack();
       resolve(v);
     };
     $('#dialog-ok').onclick = () => done(true);
