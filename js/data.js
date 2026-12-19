@@ -212,6 +212,13 @@ class DemoStore {
     this.photoCache.set(path, url);
     return url;
   }
+  async listHistory() {
+    return [];
+  }
+  async listTrash() {
+    return [];
+  }
+  async restore() {}
   async removePhoto(photo) {
     for (const p of this.places) for (const v of p.visits) v.photos = v.photos.filter((x) => x.id !== photo.id);
     this.dropLocal(photo.path);
@@ -232,6 +239,14 @@ class SupabaseStore {
       const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
       this.sb = createClient(this.cfg.supabaseUrl, this.cfg.supabaseAnonKey, {
         auth: { persistSession: true, autoRefreshToken: true },
+        global: {
+          fetch: (url, opts = {}) => {
+            const who = localStorage.getItem('nm.who');
+            const h = new Headers(opts.headers || {});
+            h.set('x-who', who === 'Шохида' ? 'shohida' : who === 'Шохрух' ? 'shohruh' : '');
+            return fetch(url, { ...opts, headers: h });
+          },
+        },
       });
     }
     return this.sb;
@@ -276,8 +291,7 @@ class SupabaseStore {
   }
   async deletePlace(id) {
     const sb = await this.client();
-    const photos = this.check(await sb.from('photos').select('path, visits!inner(place_id)').eq('visits.place_id', id));
-    if (photos.length) await sb.storage.from('photos').remove(photos.map((p) => p.path));
+    // файлы фото не удаляем: место можно вернуть из корзины 30 дней
     this.check(await sb.from('places').delete().eq('id', id));
   }
   async addVisit(placeId, visit) {
@@ -295,8 +309,6 @@ class SupabaseStore {
   }
   async deleteVisit(visitId) {
     const sb = await this.client();
-    const photos = this.check(await sb.from('photos').select('path').eq('visit_id', visitId));
-    if (photos.length) await sb.storage.from('photos').remove(photos.map((p) => p.path));
     this.check(await sb.from('visits').delete().eq('id', visitId));
   }
   async setRating(placeId, who, hearts) {
@@ -320,9 +332,19 @@ class SupabaseStore {
   }
   async removePhoto(photo) {
     const sb = await this.client();
-    await sb.storage.from('photos').remove([photo.path]);
     this.check(await sb.from('photos').delete().eq('id', photo.id));
-    this.urlCache.delete(photo.path);
+  }
+  async listHistory(placeId) {
+    const sb = await this.client();
+    return this.check(await sb.from('history').select('id, at, who, action, entity, data, old').eq('place_id', placeId).order('at', { ascending: false }).limit(100));
+  }
+  async listTrash() {
+    const sb = await this.client();
+    return this.check(await sb.rpc('nm_trash'));
+  }
+  async restore(id) {
+    const sb = await this.client();
+    this.check(await sb.rpc('nm_restore', { hid: id }));
   }
 }
 

@@ -554,6 +554,7 @@ async function openCard(id) {
     html += '</div>';
   }
   if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
+  if (store.mode !== 'demo') html += `<button class="btn text history-link" data-act="history">${icon('history', 's')}История изменений</button>`;
   openSheet('card', html);
   $('#sheet').dataset.place = p.id;
 
@@ -591,9 +592,8 @@ function heartsCard(p) {
 function visitHtml(v) {
   return `<div class="visit" data-visit="${v.id}">
     <div class="visit-head">
-      <span class="visit-date">${fmtDate(v.visited_on)}</span>
-      <span class="visit-by">${addedBy(v.created_by)}</span>
-      <button class="btn text visit-edit" data-act="edit-visit" data-id="${v.id}">Изменить</button>
+      <div class="visit-when"><span class="visit-date">${fmtDate(v.visited_on)}</span><span class="visit-by">${addedBy(v.created_by)}</span></div>
+      <button class="btn visit-edit" data-act="edit-visit" data-id="${v.id}" aria-label="Изменить визит">${icon('edit', 's')}Изменить</button>
     </div>
     ${v.photos.length ? `<div class="thumbs">${v.photos.map((ph) => `<img data-path="${esc(ph.path)}" alt="">`).join('')}</div>` : ''}
     ${v.note ? `<p class="visit-note">${esc(v.note)}</p>` : ''}
@@ -608,8 +608,9 @@ async function onCardAction(act, btn) {
   if (act === 'went') return openVisitForm(p, null, { convert: true });
   if (act === 'edit') return openPlaceForm({ place: p });
   if (act === 'edit-visit') return openVisitForm(p, p.visits.find((v) => v.id === btn.dataset.id));
+  if (act === 'history') return openHistory(p);
   if (act === 'delete') {
-    const ok = await confirmDialog(`Удалить «${p.title}»?`, p.kind === 'were' ? 'Визиты и фото тоже удалятся. Вернуть не получится.' : 'Булавка исчезнет с карты.');
+    const ok = await confirmDialog(`Удалить «${p.title}»?`, p.kind === 'were' ? 'Визиты и фото удалятся вместе с ним. Вернуть можно из корзины 30 дней.' : 'Булавка исчезнет с карты.');
     if (!ok) return;
     await store.deletePlace(p.id);
     closeSheet();
@@ -997,6 +998,8 @@ function openMe() {
     <div class="menu" style="margin-top:20px">
       ${store.mode === 'demo' ? `<button class="menu-item" data-me="reset"><span class="menu-ic">${icon('restore')}</span>
         <span class="menu-main"><b>Сбросить демо</b><span>Вернуть примеры мест</span></span></button>` : ''}
+      ${store.mode !== 'demo' ? `<button class="menu-item" data-me="trash"><span class="menu-ic">${icon('delete')}</span>
+        <span class="menu-main"><b>Корзина</b><span>Удалённое за 30 дней можно вернуть</span></span></button>` : ''}
       <button class="menu-item" data-me="logout"><span class="menu-ic">${icon('logout')}</span>
         <span class="menu-main"><b>Выйти</b><span>Понадобится общий пароль</span></span></button>
     </div>`;
@@ -1013,6 +1016,8 @@ async function onMe(act) {
   } else if (act === 'reset') {
     resetDemo();
     location.reload();
+  } else if (act === 'trash') {
+    openTrash();
   } else if (act === 'logout') {
     await store.signOut();
     localStorage.removeItem('nm.auth');
@@ -1135,7 +1140,7 @@ function bindUi() {
     }
     if (t.closest('#del-visit')) {
       const f = form;
-      confirmDialog('Удалить визит?', 'Фото этого дня тоже удалятся.').then(async (ok) => {
+      confirmDialog('Удалить визит?', 'Фото этого дня тоже удалятся. Вернуть можно из корзины 30 дней.').then(async (ok) => {
         if (!ok) return;
         await store.deleteVisit(f.visit.id);
         await reload();
@@ -1170,3 +1175,64 @@ function bindUi() {
 }
 
 boot();
+
+
+/* ───────────── история и корзина (решение 19.12.2026: видят оба) ───────────── */
+
+const ENT = { place: 'место', visit: 'визит', photo: 'фото', rating: 'сердечки' };
+const FIELD = { title: 'название', emoji: 'вид', special: 'особый момент', kind: 'были/хотим', lat: 'место на карте', lng: 'место на карте', visited_on: 'дату', note: 'текст', album_url: 'ссылку на альбом', hearts: 'сердечки', position: 'порядок фото' };
+const verb = (who, m, f) => (who === 'Шохида' ? f : m);
+const vday = (h) => (h.entity === 'visit' && h.data && h.data.visited_on ? ' ' + new Date(h.data.visited_on + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : '');
+function historyLine(h) {
+  const who = h.who || 'Кто-то';
+  let what = '';
+  if (h.action === 'insert') what = h.entity === 'rating' ? `${verb(who, 'поставил', 'поставила')} ${h.data.hearts} ♥` : `${verb(who, 'добавил', 'добавила')} ${ENT[h.entity]}${vday(h)}`;
+  else if (h.action === 'delete') what = h.entity === 'rating' ? `${verb(who, 'снял', 'сняла')} сердечки` : `${verb(who, 'удалил', 'удалила')} ${ENT[h.entity]}${vday(h)}`;
+  else if (h.action === 'restore') what = `${verb(who, 'вернул', 'вернула')} ${ENT[h.entity]}`;
+  else {
+    const ch = [...new Set(Object.keys(h.data || {}).filter((k) => k !== 'updated_at' && JSON.stringify(h.data[k]) !== JSON.stringify((h.old || {})[k])).map((k) => FIELD[k]).filter(Boolean))];
+    what = h.entity === 'rating' ? `${verb(who, 'поставил', 'поставила')} ${h.data.hearts} ♥` : `${verb(who, 'изменил', 'изменила')} ${ENT[h.entity]}${vday(h)}${ch.length ? ': ' + ch.join(', ') : ''}`;
+  }
+  const at = new Date(h.at);
+  const when = at.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<div class="hist-row"><span class="avatar mini ${who === 'Шохида' ? 'h' : 's'}">${face(who)}</span>
+    <span class="hist-main"><b>${esc(who)}</b> ${esc(what)}<span class="hist-at">${esc(when)}</span></span></div>`;
+}
+async function openHistory(p) {
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История</h2><p class="note" style="margin:4px 0 12px">${esc(p.title)}</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
+  try {
+    const rows = await store.listHistory(p.id);
+    $('#hist-list').innerHTML = rows.length ? `<div class="hist">${rows.map(historyLine).join('')}</div>` : '<p class="note">Пока изменений нет</p>';
+  } catch (e) {
+    $('#hist-list').innerHTML = `<p class="note">Не загрузилось: ${esc(e.message)}</p>`;
+  }
+}
+async function openTrash() {
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note" style="margin:4px 0 12px">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
+  const draw = async () => {
+    const rows = await store.listTrash();
+    $('#trash-list').innerHTML = rows.length
+      ? `<div class="hist">${rows.map((r) => {
+          const what = r.entity === 'place' ? `Место «${r.title || ''}»` : r.entity === 'visit' ? `Визит ${r.data && r.data.visited_on ? fmtDate(r.data.visited_on, true) : ''} · ${r.title || ''}` : `Фото · ${r.title || ''}`;
+          const when = new Date(r.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+          return `<div class="hist-row trash-row"><span class="hist-main"><b>${esc(what)}</b><span class="hist-at">${esc(verb(r.who, 'удалил', 'удалила'))} ${esc(r.who || '')} · ${esc(when)}</span></span>
+            <button class="btn tonal trash-back" data-restore="${r.id}">${icon('restore', 's')}Вернуть</button></div>`;
+        }).join('')}</div>`
+      : '<p class="note">Корзина пуста</p>';
+  };
+  try { await draw(); } catch (e) { $('#trash-list').innerHTML = `<p class="note">Не загрузилось: ${esc(e.message)}</p>`; return; }
+  $('#trash-list').onclick = async (e) => {
+    const b = e.target.closest('[data-restore]');
+    if (!b) return;
+    b.disabled = true;
+    try {
+      await store.restore(Number(b.dataset.restore));
+      await reload();
+      toast('Вернул');
+      await draw();
+    } catch (err) {
+      b.disabled = false;
+      toast('Не получилось: ' + err.message);
+    }
+  };
+}
