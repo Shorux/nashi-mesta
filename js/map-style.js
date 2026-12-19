@@ -124,9 +124,34 @@ export async function buildStyle(variant = 'a') {
     }
     keep.push(layer);
   }
+  // Для ориентира — только станции метро (просьба 19.12.2026): синий кружок «M» и название.
+  const metro = ['all', ['==', ['get', 'class'], 'railway'], ['==', ['get', 'subclass'], 'subway']];
+  const name = ['coalesce', ['get', 'name:ru'], ['get', 'name'], ['get', 'name_int']];
+  keep.push({
+    id: 'metro-dot', type: 'circle', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 11, filter: metro,
+    paint: {
+      'circle-color': '#1f6fc5',
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 13, 6, 16, 9],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2],
+    },
+  });
+  keep.push({
+    id: 'metro-m', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13, filter: metro,
+    layout: { 'text-field': 'M', 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 8, 16, 11], 'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': '#ffffff' },
+  });
+  keep.push({
+    id: 'metro-name', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13, filter: metro,
+    layout: {
+      'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 12,
+      'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.9, 'text-justify': 'auto',
+      'text-max-width': 8, 'text-padding': 4,
+    },
+    paint: { 'text-color': '#1f5fa8', 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.4 },
+  });
   style.layers = keep;
-  // Подписей нет — шрифты и спрайт не нужны, лишних запросов не будет.
-  delete style.glyphs;
+  // Значков нет — спрайт не нужен; шрифты остаются только для подписей метро.
   delete style.sprite;
   delete style.sources.ne2_shaded;
   if (variant === 'b') style.light = { anchor: 'viewport', color: '#ffffff', intensity: 0.32, position: [1.4, 200, 35] };
