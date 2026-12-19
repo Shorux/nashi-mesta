@@ -666,3 +666,13 @@ body.viewing { overflow: hidden; }
 /* авторство карты (лицензия OpenStreetMap) — внизу профиля */
 .credits { font-size: 12px; line-height: 1.5; margin-top: 18px; }
 .credits a { color: inherit; text-decoration: underline; }
+
+/* прозрачность над картой (просьба 19.12.2026): матовое стекло — полупрозрачный белый с размытием,
+   чтобы текст не терял контраст на пёстрой карте; «+» остаётся сплошным — главное действие */
+.chips .chip:not(.on), .bar-pill, .bar .locate, #movebar, .hint {
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+}
+.chips .chip:not(.on), .bar-pill, .bar .locate { background: rgba(255, 255, 255, 0.72); border-color: rgba(40, 30, 20, 0.10); }
+.chips .chip.on { background: rgba(246, 225, 207, 0.86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.bar-item.active { background: rgba(246, 225, 207, 0.9); }
+.list .chips .chip:not(.on) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
