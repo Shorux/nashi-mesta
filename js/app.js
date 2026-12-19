@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219213031';
-import { buildStyle } from './map-style.js?v=20261219213031';
-import { parseLocation } from './links.js?v=20261219213031';
-import { compressImage } from './image.js?v=20261219213031';
+import { createStore, resetDemo } from './data.js?v=20261219213828';
+import { buildStyle } from './map-style.js?v=20261219213828';
+import { parseLocation } from './links.js?v=20261219213828';
+import { compressImage } from './image.js?v=20261219213828';
 
-const APP_V = '20261219213031'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219213828'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -479,7 +479,6 @@ function renderChips() {
   const emojis = KINDS.filter((k) => pool.some((p) => p.emoji === k.e) || f.emoji === k.e);
   let html = '';
   if (!inList) {
-    html += `<button class="chip pick-chip" data-chip="pick" aria-label="Куда пойдём? Случайное место из «Хотим»">🎲 Куда пойдём?</button><span class="chip-sep"></span>`;
     html += chip('kind:all', 'Все', f.kind === 'all');
     html += chip('kind:were', '<span class="dot were"></span>Были', f.kind === 'were');
     html += chip('kind:want', '<span class="dot want"></span>Хотим', f.kind === 'want');
@@ -522,6 +521,7 @@ function setView(v) {
   $('#me-page').hidden = v !== 'me';
   $('#chips').hidden = v === 'me';
   $('#locate-btn').hidden = v !== 'map';
+  $('#pick-btn').hidden = v !== 'map';
   if (v === 'me') {
     $('#hint').hidden = true;
     closeSheet();
@@ -1665,6 +1665,7 @@ async function checkUpdate() {
   } catch {}
 }
 $('#update-btn').onclick = () => location.reload();
+$('#pick-btn').onclick = () => pickPlace();
 setInterval(checkUpdate, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkUpdate());
 setTimeout(checkUpdate, 15000);
