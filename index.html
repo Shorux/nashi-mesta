@@ -87,24 +87,20 @@
     </div>
 
     <nav class="bar" aria-label="Навигация">
-      <button class="bar-item active" data-view="map" aria-pressed="true">
-        <span class="bar-ind"><svg class="ic"><use href="#i-map"/></svg></span><span class="bar-label">Карта</span>
-      </button>
-      <button class="bar-item" data-view="list" aria-pressed="false">
-        <span class="bar-ind"><svg class="ic"><use href="#i-list"/></svg></span><span class="bar-label">Список</span>
-      </button>
-      <button class="bar-item add" id="add-btn">
-        <span class="bar-ind"><svg class="ic"><use href="#i-add"/></svg></span><span class="bar-label">Добавить</span>
-      </button>
-      <button class="bar-item" id="me-btn">
-        <span class="bar-ind"><span class="avatar mini" id="me-avatar">👦</span></span><span class="bar-label" id="me-label">Я</span>
-      </button>
+      <div class="bar-pill">
+        <button class="bar-item active" data-view="map" aria-pressed="true" aria-label="Карта">
+          <svg class="ic"><use href="#i-map"/></svg><span class="bar-label">Карта</span>
+        </button>
+        <button class="bar-item" data-view="list" aria-pressed="false" aria-label="Список">
+          <svg class="ic"><use href="#i-list"/></svg><span class="bar-label">Список</span>
+        </button>
+        <button class="bar-item" id="me-btn" aria-label="Профиль">
+          <span class="avatar mini" id="me-avatar">👦</span><span class="bar-label" id="me-label">Я</span>
+        </button>
+      </div>
+      <button class="bar-fab" id="add-btn" aria-label="Добавить место"><svg class="ic"><use href="#i-add"/></svg></button>
     </nav>
-    <div class="attrib">
-      <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>
-      © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>
-      © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
-    </div>
+    <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
 
     <div id="scrim" class="scrim" hidden></div>
     <section id="sheet" class="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-title">
@@ -152,6 +148,10 @@
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z"/></symbol>
     <symbol id="i-flag" viewBox="0 0 24 24"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
     <symbol id="i-history" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></symbol>
     <symbol id="i-restore" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18z"/></symbol>
   </svg>

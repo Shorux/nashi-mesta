@@ -187,12 +187,61 @@ async function initMap() {
   }
   S.map = map;
   window.__map = map;
+  // авторство карты (лицензия OpenStreetMap) — свёрнуто в значок «i»
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+  map.once('load', () => $('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   setupLongPress(map);
+  setupLocate(map);
   map.on('click', (e) => {
     if (S.move) return;
     if (S.sheetKind === 'card' || S.sheetKind === 'add-menu') closeSheet();
   });
   await new Promise((r) => (map.loaded() ? r() : map.once('load', r)));
+}
+
+/* Где я: синяя точка на карте. Сама включается, если доступ к месту уже дан; кнопка — показать и следить. */
+function setupLocate(map) {
+  const btn = $('#locate-btn');
+  if (!navigator.geolocation) {
+    btn.hidden = true;
+    return;
+  }
+  let marker = null;
+  let watch = null;
+  let fly = false;
+  const dot = document.createElement('div');
+  dot.className = 'me-dot';
+  dot.setAttribute('aria-label', 'Я здесь');
+  const onPos = (pos) => {
+    const ll = [pos.coords.longitude, pos.coords.latitude];
+    S.me = ll;
+    if (!marker) marker = new maplibregl.Marker({ element: dot }).setLngLat(ll).addTo(map);
+    else marker.setLngLat(ll);
+    btn.classList.remove('busy');
+    btn.classList.add('on');
+    if (fly) {
+      fly = false;
+      map.flyTo({ center: ll, zoom: Math.max(map.getZoom(), 15), duration: 900 });
+    }
+  };
+  const onErr = (err) => {
+    btn.classList.remove('busy');
+    if (!fly) return;
+    fly = false;
+    toast(err.code === 1 ? 'Разреши доступ к месту в настройках браузера' : 'Не получилось узнать, где ты');
+  };
+  const start = () => {
+    if (watch == null) watch = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 });
+  };
+  btn.onclick = () => {
+    if (S.me && marker) return map.flyTo({ center: S.me, zoom: Math.max(map.getZoom(), 15), duration: 900 });
+    fly = true;
+    btn.classList.add('busy');
+    start();
+  };
+  navigator.permissions?.query({ name: 'geolocation' }).then((r) => {
+    if (r.state === 'granted') start();
+  }).catch(() => {});
 }
 
 /* Долгое нажатие ~0.5 с: кольцо-отсчёт, вибрация; отменяется движением и вторым пальцем. */
@@ -401,6 +450,7 @@ function setView(v) {
     b.setAttribute('aria-pressed', on);
   });
   $('#list').hidden = v !== 'list';
+  $('#locate-btn').hidden = v === 'list';
   if (v === 'list') {
     $('#hint').hidden = true;
     closeSheet();
@@ -520,7 +570,7 @@ async function openCard(id) {
   flyToPlace(p);
   const v = lastVisit(p);
   const were = p.kind === 'were';
-  const photos = were && v ? v.photos : [];
+  const photos = were ? placePhotos(p) : [];
   const tags = [
     were
       ? `<span class="tag were"><span class="dot were" style="width:8px;height:8px;border-radius:50%"></span>Были · ${plural(p.visits.length, 'раз', 'раза', 'раз')}</span>`
@@ -530,8 +580,9 @@ async function openCard(id) {
 
   let html = '';
   if (photos.length) {
-    html += `<div class="carousel-wrap"><div class="carousel" id="carousel">${photos.map(() => '<img alt="">').join('')}</div>
-      ${photos.length > 1 ? `<span class="carousel-count" id="carousel-count">1 из ${photos.length}</span>` : ''}</div>`;
+    html += `<div class="carousel-wrap"><div class="carousel" id="carousel">${photos.map((ph, i) => `<img alt="Фото ${i + 1} из ${photos.length}" data-ph="${i}">`).join('')}</div>
+      ${photos.length > 1 ? `<button type="button" class="carousel-all" data-grid="1">${icon('grid', 's')}Все фото · ${photos.length}</button>
+      <span class="carousel-count" id="carousel-count">1 из ${photos.length}</span>` : ''}</div>`;
   }
   html += `<div class="place-head">
       <span class="place-emoji ${p.special ? 'special' : p.kind}">${esc(p.emoji)}</span>
@@ -568,6 +619,99 @@ async function openCard(id) {
     }, { passive: true });
   }
   for (const img of $$('.thumbs img[data-path]')) img.src = await store.getPhotoUrl(img.dataset.path);
+}
+
+/* ───────────── все фото места: сетка и листание на весь экран ───────────── */
+
+// фото всех визитов, новые визиты первыми; у каждого — дата визита
+function placePhotos(p) {
+  return (p.visits || []).flatMap((v) => (v.photos || []).map((ph) => ({ ...ph, visited_on: v.visited_on })));
+}
+function viewerEl() {
+  let el = $('#viewer');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'viewer';
+  el.className = 'viewer';
+  el.hidden = true;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Фото места');
+  document.body.append(el);
+  el.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t.closest('[data-vclose]')) return history.state?.viewer ? history.back() : closeViewer();
+    if (t.closest('[data-vgrid]')) return showGrid();
+    const cell = t.closest('[data-cell]');
+    if (cell) return showStrip(+cell.dataset.cell);
+    const nav = t.closest('[data-vnav]');
+    if (nav) {
+      const strip = $('#v-strip');
+      strip.scrollBy({ left: +nav.dataset.vnav * strip.clientWidth, behavior: 'smooth' });
+    }
+  });
+  window.addEventListener('popstate', () => {
+    if (!el.hidden) closeViewer();
+  });
+  return el;
+}
+let V = null;
+function openViewer(p, i = 0, grid = false) {
+  const photos = placePhotos(p);
+  if (!photos.length) return;
+  V = { p, photos, urls: [] };
+  const el = viewerEl();
+  el.hidden = false;
+  document.body.classList.add('viewing');
+  history.pushState({ viewer: 1 }, '');
+  photos.forEach(async (ph, k) => {
+    V.urls[k] = await store.getPhotoUrl(ph.path).catch(() => '');
+    for (const img of $$(`#viewer img[data-k="${k}"]`)) img.src = V.urls[k];
+  });
+  if (grid) showGrid();
+  else showStrip(i);
+}
+function closeViewer() {
+  const el = $('#viewer');
+  if (!el) return;
+  el.hidden = true;
+  el.innerHTML = '';
+  document.body.classList.remove('viewing');
+  V = null;
+}
+const vTop = (mid, right = '') => `<div class="v-top"><button type="button" class="v-btn" data-vclose="1" aria-label="Закрыть">${icon('close')}</button>
+  <span class="v-title">${mid}</span>${right || '<span class="v-btn-gap"></span>'}</div>`;
+function showGrid() {
+  const { p, photos, urls } = V;
+  $('#viewer').className = 'viewer grid-mode';
+  let html = vTop(`${esc(p.title)}<small>${plural(photos.length, 'фото', 'фото', 'фото')}</small>`);
+  html += '<div class="v-grid">';
+  let day = null;
+  photos.forEach((ph, k) => {
+    if (ph.visited_on !== day) {
+      day = ph.visited_on;
+      html += `<div class="v-day">${esc(fmtDate(day))}</div>`;
+    }
+    html += `<button type="button" class="v-cell" data-cell="${k}" aria-label="Фото ${k + 1}"><img data-k="${k}" alt="" src="${esc(urls[k] || '')}"></button>`;
+  });
+  $('#viewer').innerHTML = html + '</div>';
+}
+function showStrip(i) {
+  const { photos, urls } = V;
+  const n = photos.length;
+  $('#viewer').className = 'viewer strip-mode';
+  $('#viewer').innerHTML =
+    vTop(`<span id="v-count">${i + 1} из ${n}</span><small id="v-day">${esc(fmtDate(photos[i].visited_on))}</small>`,
+      n > 1 ? `<button type="button" class="v-btn" data-vgrid="1" aria-label="Все фото">${icon('grid')}</button>` : '') +
+    `<div class="v-strip" id="v-strip">${photos.map((ph, k) => `<div class="v-slide"><img data-k="${k}" alt="Фото ${k + 1} из ${n}" src="${esc(urls[k] || '')}"></div>`).join('')}</div>` +
+    (n > 1 ? `<button type="button" class="v-nav prev" data-vnav="-1" aria-label="Предыдущее">${icon('prev')}</button><button type="button" class="v-nav next" data-vnav="1" aria-label="Следующее">${icon('next')}</button>` : '');
+  const strip = $('#v-strip');
+  strip.scrollLeft = i * strip.clientWidth;
+  strip.addEventListener('scroll', () => {
+    const k = Math.min(n - 1, Math.max(0, Math.round(strip.scrollLeft / strip.clientWidth)));
+    $('#v-count').textContent = `${k + 1} из ${n}`;
+    $('#v-day').textContent = fmtDate(photos[k].visited_on);
+  }, { passive: true });
 }
 
 function heartsCard(p) {
@@ -1152,6 +1296,13 @@ function bindUi() {
   body.addEventListener('click', (e) => {
     const t = e.target;
     let b;
+    if ((b = t.closest('[data-ph], [data-grid], .thumbs img[data-path]'))) {
+      const p = placeById($('#sheet').dataset.place);
+      if (!p) return;
+      if (b.dataset.grid) return openViewer(p, 0, true);
+      const i = b.dataset.ph != null ? +b.dataset.ph : placePhotos(p).findIndex((x) => x.path === b.dataset.path);
+      return openViewer(p, Math.max(0, i));
+    }
     if ((b = t.closest('[data-act]'))) return onCardAction(b.dataset.act, b);
     if ((b = t.closest('[data-heart]'))) return onHeart(Number(b.dataset.heart));
     if ((b = t.closest('[data-add]'))) return b.dataset.add === 'here' ? addHere() : openLinkForm();

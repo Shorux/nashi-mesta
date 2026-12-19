@@ -225,7 +225,7 @@ a { color: var(--primary); }
 /* ───── подсказка ───── */
 .hint {
   position: absolute; z-index: 9; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 12px);
+  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 72px); /* над кнопкой «Где я» и значком «i» */
   height: 40px; padding: 0 14px; display: flex; align-items: center;
   border-radius: 14px; white-space: nowrap; font-size: 13px; font-weight: 600;
   background: var(--inverse); color: #fbf3ec;
@@ -265,12 +265,6 @@ a { color: var(--primary); }
 .bar-item.add .bar-ind { background: var(--primary); color: var(--on-primary); }
 .bar-item.add { color: var(--primary); }
 
-.attrib {
-  position: absolute; z-index: 19; left: 0; right: 0; bottom: calc(var(--safe-b) + 1px);
-  text-align: center; font-size: 9.5px; line-height: 11px; color: #5b5048; white-space: nowrap;
-  pointer-events: auto;
-}
-.attrib a { color: inherit; text-decoration: none; }
 
 /* ───── список ───── */
 .list {
@@ -580,3 +574,90 @@ a { color: var(--primary); }
 .saved-ic .ic { width: 40px; height: 40px; }
 .pin.pop { animation: pinpop 700ms var(--ease); }
 @keyframes pinpop { 0% { transform: scale(1); } 30% { transform: scale(1.35) translateY(-8px); } 60% { transform: scale(0.95); } 100% { transform: scale(1); } }
+
+/* все фото места */
+.carousel img { cursor: zoom-in; }
+.carousel-all {
+  position: absolute; left: 10px; bottom: 26px; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 10px;
+  display: flex; align-items: center; gap: 6px; background: rgba(31, 26, 22, 0.72); color: #fff;
+  font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.carousel-all::after { content: ''; position: absolute; inset: -8px -4px; }
+.carousel-all .ic { width: 16px; height: 16px; }
+.thumbs img { cursor: zoom-in; }
+body.viewing { overflow: hidden; }
+.viewer { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #111; color: #fff; animation: fadein 160ms var(--ease); }
+.viewer.grid-mode { background: var(--field); color: var(--on-surface); }
+.v-top { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(var(--safe-t) + 8px) 8px 8px; }
+.v-title { flex: 1; min-width: 0; text-align: center; font-weight: 700; font-size: 16px; display: flex; flex-direction: column; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v-title small { font-weight: 500; font-size: 13px; opacity: 0.75; }
+.v-btn, .v-btn-gap { flex: none; width: 48px; height: 48px; }
+.v-btn { border: 0; border-radius: 14px; background: rgba(255, 255, 255, 0.12); color: inherit; display: flex; align-items: center; justify-content: center; }
+.grid-mode .v-btn { background: var(--card); border: 1px solid var(--hair); }
+.v-btn .ic { width: 24px; height: 24px; }
+.v-strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; }
+.v-strip::-webkit-scrollbar { display: none; }
+.v-slide { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; align-items: center; justify-content: center; padding-bottom: var(--safe-b); }
+.v-slide img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 0; }
+.v-nav { position: absolute; top: 50%; margin-top: -24px; width: 48px; height: 48px; border: 0; border-radius: 14px; background: rgba(255, 255, 255, 0.14); color: #fff; display: none; align-items: center; justify-content: center; }
+.v-nav .ic { width: 28px; height: 28px; }
+.v-nav.prev { left: 12px; }
+.v-nav.next { right: 12px; }
+@media (hover: hover) { .v-nav { display: flex; } }
+.v-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px calc(var(--safe-b) + 20px); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
+.v-day { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--on-surface-variant); margin: 12px 0 4px; }
+.v-day:first-child { margin-top: 0; }
+.v-cell { padding: 0; border: 0; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--surface-high); }
+.v-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@supports (corner-shape: squircle) { .viewer, .v-strip, .v-grid { corner-shape: round; } }
+
+/* ═════ навбар как в AvtoPrava24 (19.12.2026): капсула, подпись только у выбранного, «Добавить» — круг справа ═════ */
+.bar {
+  left: calc(16px + var(--safe-l)); right: calc(16px + var(--safe-r)); height: var(--bar-h); padding: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: none; border: 0; border-radius: 0; pointer-events: none;
+}
+.bar-pill {
+  pointer-events: auto; height: 60px; padding: 6px; display: flex; align-items: center; gap: 2px;
+  background: var(--card); border: 1px solid var(--hair); border-radius: 30px;
+}
+.bar-item {
+  height: 48px; min-width: 52px; padding: 0 14px; flex-direction: row; gap: 8px; border-radius: 24px;
+  color: var(--on-surface-variant); font-size: 15px; font-weight: 700;
+  transition: background-color var(--t) var(--ease), color var(--t) var(--ease);
+}
+.bar-item .ic { width: 24px; height: 24px; flex: none; }
+.bar-item .bar-label { display: none; max-width: 110px; }
+.bar-item.active { background: var(--primary-container); color: var(--on-primary-container); }
+.bar-item.active .bar-label { display: block; }
+.bar-item .avatar.mini { width: 28px; height: 28px; font-size: 17px; }
+.bar-fab {
+  pointer-events: auto; flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0;
+  background: var(--primary); color: var(--on-primary);
+  box-shadow: 0 0 0 4px rgba(122, 82, 51, 0.22);
+  display: flex; align-items: center; justify-content: center;
+}
+.bar-fab .ic { width: 30px; height: 30px; }
+.bar-fab:active { transform: scale(0.96); }
+@supports (corner-shape: squircle) { .bar-pill, .bar-item, .bar-fab, .locate, .me-dot, .me-dot::before { corner-shape: round; } }
+@media (min-width: 720px) { .bar { width: 420px; } }
+
+/* где я: кнопка над навбаром справа и точка на карте */
+.locate {
+  position: absolute; z-index: 20; right: calc(16px + var(--safe-r));
+  bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 12px);
+  width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--hair);
+  background: var(--card); color: var(--on-surface); display: flex; align-items: center; justify-content: center;
+}
+.locate .ic { width: 24px; height: 24px; }
+.locate.on { color: #1a73e8; }
+.locate.busy .ic { animation: spin 1s linear infinite; }
+.me-dot { width: 22px; height: 22px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); position: relative; }
+.me-dot::before { content: ''; position: absolute; inset: -12px; border-radius: 50%; background: rgba(26,115,232,.22); animation: mepulse 2s ease-out infinite; }
+@keyframes mepulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+/* значок «i» с авторством карты: слева над навбаром, напротив кнопки «Где я» */
+.maplibregl-ctrl-bottom-left { bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 12px); left: calc(10px + var(--safe-l)); }
+.maplibregl-ctrl-attrib.maplibregl-compact { margin: 0; background: rgba(255,255,255,.85); font-size: 11px; }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { opacity: .55; }
+
