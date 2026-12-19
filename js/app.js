@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219215904';
-import { buildStyle } from './map-style.js?v=20261219215904';
-import { parseLocation } from './links.js?v=20261219215904';
-import { compressImage } from './image.js?v=20261219215904';
+import { createStore, resetDemo } from './data.js?v=20261219221248';
+import { buildStyle } from './map-style.js?v=20261219221248';
+import { parseLocation } from './links.js?v=20261219221248';
+import { compressImage } from './image.js?v=20261219221248';
 
-const APP_V = '20261219215904'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219221248'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -467,7 +467,7 @@ function selectPin(id) {
 
 function flyToPlace(p, opts = {}) {
   if (!S.map) return;
-  const sheetH = window.innerHeight * 0.72;
+  const sheetH = opts.cover ?? window.innerHeight * 0.72;
   S.map.easeTo({
     center: [p.lng, p.lat],
     zoom: Math.max(S.map.getZoom(), opts.zoom || 14.5),
@@ -601,6 +601,10 @@ function openSheet(kind, html, foot = '', { modal = false } = {}) {
   const sheet = $('#sheet');
   sheet.classList.toggle('card', kind === 'card');
   sheet.classList.toggle('form', kind === 'form');
+  if (kind !== 'card') {
+    $('#sheet-hero').hidden = true;
+    sheet.classList.remove('has-hero', 'half', 'exp');
+  }
   sheet.style.transform = '';
   requestAnimationFrame(() => sheet.classList.add('open'));
   syncBack();
@@ -610,6 +614,7 @@ function closeSheet() {
   const was = S.sheetKind;
   S.sheetKind = null;
   $('#sheet').classList.remove('open');
+  C.exp = false;
   $('#scrim').hidden = true;
   if (was && S.draft && !S.move) dropDraft();
   if (S.selected) selectPin(null);
@@ -651,6 +656,148 @@ window.addEventListener('popstate', () => {
   syncBack();
 });
 
+/* ───────────── карточка как в Яндекс Картах ─────────────
+   Фото — полосой над листом. Лист открывается наполовину; тянешь вверх — раскрывается на весь экран,
+   а фото растёт до большой шапки; тянешь вниз — обратно, ещё ниже — закрывается. */
+const OV = 40; // насколько лист заходит на фото (не меньше скругления листа)
+const HERO_HALF = 150;
+const HERO_FULL = 300;
+const C = { exp: false, off: 0, canExp: false, hero: false, cover: 0 };
+
+function setHero(p, photos) {
+  const hero = $('#sheet-hero');
+  const sheet = $('#sheet');
+  C.hero = photos.length > 0;
+  hero.hidden = !C.hero;
+  sheet.classList.toggle('has-hero', C.hero);
+  if (!C.hero) return (hero.innerHTML = '');
+  const n = photos.length;
+  hero.innerHTML = `<div class="hero-strip" id="hero-strip">${photos.map((ph, i) => `<img data-ph="${i}" alt="Фото ${i + 1} из ${n}" draggable="false">`).join('')}</div>
+    <div class="hero-shade"></div>
+    ${n > 1 && n <= 12 ? `<div class="hero-segs" aria-hidden="true">${photos.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}
+    <button type="button" class="hero-count" data-grid="1" aria-label="Все фото, ${n}">${icon('camera', 's')}<span id="hero-num">${n > 12 ? `1 / ${n}` : n}</span></button>`;
+  const imgs = $$('#hero-strip img');
+  photos.forEach(async (ph, i) => {
+    const url = await store.getPhotoUrl(ph.path).catch(() => '');
+    if (imgs[i] && imgs[i].isConnected) imgs[i].src = url;
+  });
+  const strip = $('#hero-strip');
+  strip.addEventListener('scroll', () => {
+    const i = Math.round(strip.scrollLeft / strip.clientWidth);
+    $$('.hero-segs i').forEach((el, k) => el.classList.toggle('on', k === i));
+    if (n > 12) $('#hero-num').textContent = `${i + 1} / ${n}`;
+  }, { passive: true });
+}
+
+// высоты: лист целиком (раскрыт) и видимая половина
+function cardLayout(keepExp = false) {
+  const sheet = $('#sheet');
+  const body = $('#sheet-body');
+  const H = sheet.parentElement.clientHeight;
+  const sheetH = sheet.offsetHeight;
+  const gripH = $('#sheet-grip').offsetHeight;
+  const contentH = gripH + body.scrollHeight;
+  const halfMax = H * (C.hero ? 0.5 : 0.62);
+  const acts = body.querySelector('.actions');
+  const target = acts ? gripH + acts.offsetTop + acts.offsetHeight + 24 : halfMax;
+  let half;
+  if (contentH <= Math.max(halfMax, target)) {
+    half = Math.min(contentH, sheetH);
+    C.canExp = false;
+  } else {
+    half = Math.min(Math.max(target, H * 0.36), halfMax);
+    C.canExp = true;
+  }
+  C.off = Math.max(0, sheetH - half);
+  C.exp = keepExp && C.canExp;
+  sheet.style.setProperty('--off', C.off + 'px');
+  sheet.classList.toggle('exp', C.exp);
+  sheet.classList.toggle('half', !C.exp);
+  C.cover = half + (C.hero ? HERO_HALF - OV : 0);
+}
+function setCardExp(on) {
+  C.exp = on && C.canExp;
+  const sheet = $('#sheet');
+  sheet.classList.toggle('exp', C.exp);
+  sheet.classList.toggle('half', !C.exp);
+  if (!C.exp) $('#sheet-body').scrollTo({ top: 0, behavior: 'smooth' });
+}
+const desktopSheet = () => matchMedia('(min-width: 720px)').matches;
+function setSheetY(y) {
+  $('#sheet').style.transform = desktopSheet() ? `translate(-50%, ${y}px)` : `translateY(${y}px)`;
+}
+
+function setupCardGestures() {
+  const sheet = $('#sheet');
+  const body = $('#sheet-body');
+  const hero = $('#sheet-hero');
+  let y0 = null, x0 = 0, base = 0, dy = 0, dragging = false, inBody = false;
+  sheet.addEventListener('touchstart', (e) => {
+    y0 = null;
+    if (S.sheetKind !== 'card' || e.touches.length > 1 || S.saving) return;
+    if (e.target.closest('#sheet-close')) return;
+    inBody = body.contains(e.target);
+    if (C.exp && inBody && body.scrollTop > 0) return; // обычная прокрутка
+    y0 = e.touches[0].clientY;
+    x0 = e.touches[0].clientX;
+    base = C.exp ? 0 : C.off;
+    dy = 0;
+    dragging = false;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const ddy = e.touches[0].clientY - y0;
+    const ddx = e.touches[0].clientX - x0;
+    if (!dragging) {
+      if (Math.abs(ddx) > 8 && Math.abs(ddx) > Math.abs(ddy)) return (y0 = null); // листают фото вбок
+      if (Math.abs(ddy) < 6) return;
+      if (ddy < 0 && (C.exp || !C.canExp)) return (y0 = null); // вверх: прокрутка, а не лист
+      dragging = true;
+      sheet.classList.add('dragging');
+    }
+    e.preventDefault();
+    dy = ddy;
+    const y = Math.max(0, base + dy);
+    setSheetY(y);
+    if (C.hero && C.canExp) {
+      const k = Math.min(1, Math.max(0, 1 - y / C.off));
+      hero.style.height = HERO_HALF + (HERO_FULL - HERO_HALF) * k + 'px';
+    }
+  }, { passive: false });
+  const end = () => {
+    if (y0 == null) return;
+    y0 = null;
+    if (!dragging) return;
+    dragging = false;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+    hero.style.height = '';
+    const y = base + dy;
+    if (C.exp) {
+      if (dy > 80) (y > C.off + 110 ? closeSheet() : setCardExp(false));
+    } else if (dy < -50) setCardExp(true);
+    else if (dy > 90) closeSheet();
+  };
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
+  // мышь: колесо вниз в половине — раскрыть, вверх у края — свернуть
+  body.addEventListener('wheel', (e) => {
+    if (S.sheetKind !== 'card' || !C.canExp) return;
+    if (!C.exp && e.deltaY > 0) { e.preventDefault(); setCardExp(true); }
+    else if (C.exp && e.deltaY < 0 && body.scrollTop <= 0) setCardExp(false);
+  }, { passive: false });
+  hero.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ph], [data-grid]');
+    const p = placeById(sheet.dataset.place);
+    if (!b || !p) return;
+    if (b.dataset.grid) return openViewer(p, 0, true);
+    openViewer(p, +b.dataset.ph);
+  });
+  window.addEventListener('resize', () => {
+    if (S.sheetKind === 'card') cardLayout(C.exp);
+  });
+}
+
 function setupSheetSwipe() {
   const body = $('#sheet-body');
   const sheet = $('#sheet');
@@ -659,7 +806,7 @@ function setupSheetSwipe() {
   let dy = 0;
   let dragging = false;
   body.addEventListener('touchstart', (e) => {
-    if (S.sheetKind === 'form' || e.touches.length > 1 || body.scrollTop > 0) return (y0 = null);
+    if (S.sheetKind === 'form' || S.sheetKind === 'card' || e.touches.length > 1 || body.scrollTop > 0) return (y0 = null);
     y0 = e.touches[0].clientY;
     x0 = e.touches[0].clientX;
     dy = 0;
@@ -699,8 +846,11 @@ function setupSheetDrag() {
   const sheet = $('#sheet');
   let y0 = null;
   let dy = 0;
+  let moved = false;
   grip.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return;
+    if (S.sheetKind === 'card' && e.pointerType === 'touch') return; // палец — setupCardGestures
+    moved = false;
     y0 = e.clientY;
     dy = 0;
     sheet.classList.add('dragging');
@@ -709,13 +859,15 @@ function setupSheetDrag() {
   grip.addEventListener('pointermove', (e) => {
     if (y0 == null) return;
     dy = Math.max(0, e.clientY - y0);
-    sheet.style.transform = `translateY(${dy}px)`;
+    if (dy > 4) moved = true;
+    setSheetY(dy + (S.sheetKind === 'card' && !C.exp ? C.off : 0));
   });
   const end = () => {
     if (y0 == null) return;
     y0 = null;
     sheet.classList.remove('dragging');
     sheet.style.transform = '';
+    if (S.sheetKind === 'card' && !moved && C.canExp) return setCardExp(!C.exp); // щелчок по ручке
     if (dy > 90) closeSheet();
   };
   grip.addEventListener('pointerup', end);
@@ -730,7 +882,6 @@ async function openCard(id, { pick = false } = {}) {
   if (S.draft) dropDraft();
   selectPin(id);
   setView('map');
-  flyToPlace(p);
   const v = lastVisit(p);
   const were = p.kind === 'were';
   const photos = were ? placePhotos(p) : [];
@@ -744,11 +895,6 @@ async function openCard(id, { pick = false } = {}) {
   let html = '';
   if (pick) {
     html += `<div class="pick-bar"><span>🎲 Может, сюда?</span><button type="button" class="btn tonal" data-act="repick">${icon('shuffle', 's')}Другое</button></div>`;
-  }
-  if (photos.length) {
-    html += `<div class="carousel-wrap"><div class="carousel${photos.length > 1 ? ' multi' : ''}" id="carousel">${photos.map((ph, i) => `<img alt="Фото ${i + 1} из ${photos.length}" data-ph="${i}">`).join('')}</div>
-      ${photos.length > 1 ? `<button type="button" class="carousel-all" data-grid="1">${icon('grid', 's')}Все фото · ${photos.length}</button>
-      <span class="carousel-count" id="carousel-count">1 из ${photos.length}</span>` : ''}</div>`;
   }
   html += `<div class="place-head">
       <span class="place-emoji ${p.special ? 'special' : p.kind}">${esc(p.emoji)}</span>
@@ -773,21 +919,14 @@ async function openCard(id, { pick = false } = {}) {
   }
   if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
   html += `<button class="btn danger-text delete-place" data-act="delete">${icon('delete', 's')}Удалить место</button>`;
+  const keepExp = S.sheetKind === 'card' && $('#sheet').dataset.place === p.id && C.exp;
+  setHero(p, photos);
   openSheet('card', html);
   $('#sheet').dataset.place = p.id;
+  cardLayout(keepExp);
+  flyToPlace(p, { cover: C.cover });
 
-  // фото подгружаем после открытия
-  const imgs = $$('#carousel img');
-  photos.forEach(async (ph, i) => (imgs[i].src = await store.getPhotoUrl(ph.path)));
-  const car = $('#carousel');
-  if (car && photos.length > 1) {
-    car.addEventListener('scroll', () => {
-      const step = imgs[0].offsetWidth + 8;
-      const end = car.scrollLeft >= car.scrollWidth - car.clientWidth - 2;
-      const i = end ? photos.length - 1 : Math.round(car.scrollLeft / step);
-      $('#carousel-count').textContent = `${i + 1} из ${photos.length}`;
-    }, { passive: true });
-  }
+  // фото визитов подгружаем после открытия
   for (const img of $$('.thumbs img[data-path]')) img.src = await store.getPhotoUrl(img.dataset.path);
 }
 
@@ -1516,6 +1655,7 @@ function bindUi() {
     }
   });
   setupSheetSwipe();
+  setupCardGestures();
   body.addEventListener('click', (e) => {
     const t = e.target;
     let b;

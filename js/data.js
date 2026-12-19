@@ -20,8 +20,8 @@
 //                     photos:[{ id, visit_id, path, position }] }],
 //           ratings:{ 'Шохрух': 1..5, 'Шохида': 1..5 } }
 
-import config from './config.js?v=20261219215904';
-import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261219215904';
+import config from './config.js?v=20261219221248';
+import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261219221248';
 
 const uuid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36));

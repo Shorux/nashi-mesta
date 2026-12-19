@@ -736,3 +736,42 @@ body.viewing { overflow: hidden; }
 .v-cell { border-radius: 8px; }
 .v-day { margin: 16px 4px 6px; }
 .v-day:first-child { margin-top: 4px; }
+
+/* ═════ карточка как в Яндекс Картах: фото полосой над листом, лист раскрывается на весь экран ═════ */
+.sheet { background: transparent; border-top: 0; }
+.sheet::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--field); border-radius: inherit; border-top: 1px solid var(--hair); pointer-events: none; }
+.sheet.card { max-height: none; height: calc(100% - var(--safe-t) - 24px); }
+.sheet.card.has-hero { height: calc(100% - 260px); }
+.sheet.card:not(.open) { transform: translateY(calc(100% + 340px)); }
+.sheet.card.open.half { transform: translateY(var(--off, 0px)); }
+.sheet.card.open.exp { transform: translateY(0); }
+.sheet.card { transition: transform 280ms var(--ease); }
+.sheet.card.half .sheet-body { overflow-y: hidden; }
+@media (min-width: 720px) {
+  .sheet.card:not(.open) { transform: translate(-50%, calc(100% + 340px)); }
+  .sheet.card.open.half { transform: translate(-50%, var(--off, 0px)); }
+  .sheet.card.open.exp { transform: translate(-50%, 0); }
+}
+.sheet-hero {
+  position: absolute; left: 0; right: 0; bottom: calc(100% - 40px); height: 150px; z-index: -2;
+  overflow: hidden; background: #2b2521; border-radius: 0; touch-action: pan-x;
+  transition: height 280ms var(--ease);
+}
+.sheet.exp .sheet-hero { height: 300px; }
+.sheet.dragging .sheet-hero { transition: none; }
+.hero-strip { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.hero-strip::-webkit-scrollbar { display: none; }
+.hero-strip img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; scroll-snap-stop: always; border-radius: 0; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+.hero-shade { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 56px); background: linear-gradient(rgba(0, 0, 0, 0.38), transparent); opacity: 0; transition: opacity 280ms var(--ease); pointer-events: none; }
+.sheet.exp .hero-shade { opacity: 1; }
+.hero-segs { position: absolute; left: 16px; right: 16px; bottom: 52px; display: flex; gap: 4px; pointer-events: none; }
+.hero-segs i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.42); }
+.hero-segs i.on { background: #fff; }
+.hero-count {
+  position: absolute; right: 12px; bottom: 64px; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; gap: 6px; background: rgba(20, 16, 14, 0.5); color: #fff;
+  font: inherit; font-size: 14px; font-weight: 700; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.hero-count::after { content: ''; position: absolute; inset: -8px; }
+.hero-count .ic { width: 18px; height: 18px; }
+@supports (corner-shape: squircle) { .sheet::before, .sheet-hero, .hero-strip { corner-shape: round; } }
