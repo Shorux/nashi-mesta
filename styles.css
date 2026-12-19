@@ -775,3 +775,6 @@ body.viewing { overflow: hidden; }
 .hero-count::after { content: ''; position: absolute; inset: -8px; }
 .hero-count .ic { width: 18px; height: 18px; }
 @supports (corner-shape: squircle) { .sheet::before, .sheet-hero, .hero-strip { corner-shape: round; } }
+/* фото над листом: наполовину — скруглённый верх, как у листа; на весь экран — прямые углы */
+.sheet-hero { border-radius: var(--r-xl) var(--r-xl) 0 0; transition: height 280ms var(--ease), border-radius 280ms var(--ease); }
+.sheet.exp .sheet-hero { border-radius: 0; }

@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219221248';
-import { buildStyle } from './map-style.js?v=20261219221248';
-import { parseLocation } from './links.js?v=20261219221248';
-import { compressImage } from './image.js?v=20261219221248';
+import { createStore, resetDemo } from './data.js?v=20261219221923';
+import { buildStyle } from './map-style.js?v=20261219221923';
+import { parseLocation } from './links.js?v=20261219221923';
+import { compressImage } from './image.js?v=20261219221923';
 
-const APP_V = '20261219221248'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219221923'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
