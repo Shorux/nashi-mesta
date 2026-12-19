@@ -87,6 +87,8 @@
     </div>
 
     <nav class="bar" aria-label="Навигация">
+      <div class="bar-side">
+        <button class="locate attrib-btn" id="attrib-btn" aria-label="Об источнике карты" aria-expanded="false">i</button>
       <div class="bar-pill">
         <button class="bar-item active" data-view="map" aria-pressed="true" aria-label="Карта">
           <svg class="ic"><use href="#i-map"/></svg><span class="bar-label">Карта</span>
@@ -98,10 +100,12 @@
           <span class="avatar mini" id="me-avatar">👦</span><span class="bar-label" id="me-label">Я</span>
         </button>
       </div>
-      <button class="bar-fab" id="add-btn" aria-label="Добавить место"><svg class="ic"><use href="#i-add"/></svg></button>
+      </div>
+      <div class="bar-side">
+        <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
+        <button class="bar-fab" id="add-btn" aria-label="Добавить место"><svg class="ic"><use href="#i-add"/></svg></button>
+      </div>
     </nav>
-    <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
-    <button class="locate attrib-btn" id="attrib-btn" aria-label="Об источнике карты" aria-expanded="false">i</button>
     <div class="attrib-pop" id="attrib-pop" hidden>Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, данные © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a></div>
 
     <div id="scrim" class="scrim" hidden></div>

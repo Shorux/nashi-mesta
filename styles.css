@@ -671,3 +671,9 @@ body.viewing { overflow: hidden; }
   font-size: 13px; line-height: 1.5; color: var(--on-surface-variant);
 }
 .attrib-pop a { color: var(--primary); font-weight: 600; }
+
+/* навбар по центру: капсула и «+» вместе; «Где я» над «+», «i» над левым краем капсулы */
+.bar { justify-content: center; }
+.bar-side { position: relative; pointer-events: none; display: flex; }
+.bar .locate { pointer-events: auto; bottom: calc(100% + 12px); right: 8px; }
+.bar .attrib-btn { right: auto; left: 6px; bottom: calc(100% + 18px); }
