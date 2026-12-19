@@ -532,6 +532,8 @@ a { color: var(--primary); }
 @supports (corner-shape: squircle) {
   *, *::before, *::after { corner-shape: squircle; }
   .pin, .pin *, .pin-drop, .pin-face, .pin-count, .dot, .chip .dot, .seg .dot, .switch, .switch::after, .avatar.mini, .spin { corner-shape: round; }
+  /* Chrome на Android не прокручивает пальцем блок внутри сквиркла: листы и прокручиваемое — обычной дугой */
+  .sheet, .sheet-body, .list, .list-items, .carousel, .chips, #app, main { corner-shape: round; }
 }
 /* кнопки по размерной сетке AvtoPrava24 */
 .btn { min-height: 44px; border-radius: 11px; }
