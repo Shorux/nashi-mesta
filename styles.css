@@ -661,7 +661,6 @@ body.viewing { overflow: hidden; }
 /* навбар по центру: капсула и «+» вместе; «Где я» над «+», «i» над левым краем капсулы */
 .bar { justify-content: center; }
 .bar-side { position: relative; pointer-events: none; display: flex; }
-.bar .locate { pointer-events: auto; bottom: calc(100% + 12px); right: 8px; }
 
 /* авторство карты (лицензия OpenStreetMap) — внизу профиля */
 .credits { font-size: 12px; line-height: 1.5; margin-top: 18px; }
@@ -669,10 +668,17 @@ body.viewing { overflow: hidden; }
 
 /* прозрачность над картой (просьба 19.12.2026): матовое стекло — полупрозрачный белый с размытием,
    чтобы текст не терял контраст на пёстрой карте; «+» остаётся сплошным — главное действие */
-.chips .chip:not(.on), .bar-pill, .bar .locate, #movebar, .hint {
+.chips .chip:not(.on), .bar-pill, .locate, #movebar, .hint {
   -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
 }
-.chips .chip:not(.on), .bar-pill, .bar .locate { background: rgba(255, 255, 255, 0.72); border-color: rgba(40, 30, 20, 0.10); }
+.chips .chip:not(.on), .bar-pill, .locate { background: rgba(255, 255, 255, 0.72); border-color: rgba(40, 30, 20, 0.10); }
 .chips .chip.on { background: rgba(246, 225, 207, 0.86); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .bar-item.active { background: rgba(246, 225, 207, 0.9); }
 .list .chips .chip:not(.on) { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* профиль — отдельная страница, как список */
+.me-page { padding-top: calc(var(--safe-t) + 24px); }
+.me-body { padding: 0 16px; max-width: 640px; margin: 0 auto; }
+
+/* «Где я» — справа под фильтрами (решение 19.12.2026) */
+.locate { top: calc(var(--safe-t) + 64px); bottom: auto; right: calc(12px + var(--safe-r)); }

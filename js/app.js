@@ -514,7 +514,15 @@ function setView(v) {
     b.setAttribute('aria-pressed', on);
   });
   $('#list').hidden = v !== 'list';
-  $('#locate-btn').hidden = v === 'list';
+  $('#me-page').hidden = v !== 'me';
+  $('#chips').hidden = v === 'me';
+  $('#locate-btn').hidden = v !== 'map';
+  if (v === 'me') {
+    $('#hint').hidden = true;
+    closeSheet();
+    openMe();
+    $('#me-page').scrollTop = 0;
+  }
   if (v === 'list') {
     $('#hint').hidden = true;
     closeSheet();
@@ -603,7 +611,7 @@ function closeSheet() {
    «защитная» запись. «Назад» снимает её — закрываем верхний слой и, если ещё что-то открыто, кладём снова.
    Когда всё закрыли кнопкой, сами убираем запись, чтобы следующий «назад» не пропал впустую. */
 let backPending = false;
-const anyOpen = () => !!(($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view === 'list');
+const anyOpen = () => !!(($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
 function syncBack() {
   queueMicrotask(() => {
     if (backPending) return;
@@ -620,7 +628,7 @@ function closeTopLayer() {
   if (!$('#dialog').hidden) return $('#dialog-cancel').click();
   if (S.move) return endMove(false);
   if (S.sheetKind) return closeSheet();
-  if (S.view === 'list') return setView('map');
+  if (S.view !== 'map') return setView('map');
 }
 window.addEventListener('popstate', () => {
   if (backPending) {
@@ -631,6 +639,49 @@ window.addEventListener('popstate', () => {
   closeTopLayer();
   syncBack();
 });
+
+function setupSheetSwipe() {
+  const body = $('#sheet-body');
+  const sheet = $('#sheet');
+  let y0 = null;
+  let x0 = 0;
+  let dy = 0;
+  let dragging = false;
+  body.addEventListener('touchstart', (e) => {
+    if (S.sheetKind === 'form' || e.touches.length > 1 || body.scrollTop > 0) return (y0 = null);
+    y0 = e.touches[0].clientY;
+    x0 = e.touches[0].clientX;
+    dy = 0;
+    dragging = false;
+  }, { passive: true });
+  body.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const ddy = e.touches[0].clientY - y0;
+    const ddx = e.touches[0].clientX - x0;
+    if (!dragging) {
+      if (Math.abs(ddx) > Math.abs(ddy) || ddy < 6 || body.scrollTop > 0) {
+        if (Math.abs(ddx) > 8 || ddy < -6) y0 = null; // листают фото вбок или прокручивают вверх
+        return;
+      }
+      dragging = true;
+      sheet.classList.add('dragging');
+    }
+    e.preventDefault();
+    dy = Math.max(0, ddy);
+    sheet.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (y0 == null && !dragging) return;
+    y0 = null;
+    if (!dragging) return;
+    dragging = false;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = '';
+    if (dy > 90) closeSheet();
+  };
+  body.addEventListener('touchend', end);
+  body.addEventListener('touchcancel', end);
+}
 
 function setupSheetDrag() {
   const grip = $('#sheet-grip');
@@ -1300,7 +1351,7 @@ function openMe() {
   const html = `
     <div class="place-head">
       <span class="avatar ${S.who === 'Шохида' ? 'h' : 's'}" style="width:56px;height:56px;border-radius:18px;font-size:28px">${face(S.who)}</span>
-      <div class="place-head-main"><h2 class="place-title" id="sheet-title">${S.who}</h2>
+      <div class="place-head-main"><h2 class="place-title">${S.who}</h2>
         <p class="note" style="margin-top:2px;text-align:left">Сердечки ставятся от тебя</p></div>
     </div>
     <div class="menu" style="margin-top:20px">
@@ -1323,7 +1374,7 @@ function openMe() {
         <span class="menu-main"><b>Выйти</b><span>Понадобится общий пароль</span></span></button>
     </div>
     <p class="note credits">Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, данные © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a></p>`;
-  openSheet('me', html);
+  $('#me-body').innerHTML = html;
 }
 
 async function onMe(act) {
@@ -1377,7 +1428,6 @@ function bindUi() {
   });
   $$('.bar-item[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#add-btn').onclick = openAddMenu;
-  $('#me-btn').onclick = openMe;
   $('#sheet-close').onclick = closeSheet;
   $('#scrim').onclick = closeSheet;
   $('#move-cancel').onclick = () => endMove(false);
@@ -1397,6 +1447,18 @@ function bindUi() {
 
   const body = $('#sheet-body');
   const foot = $('#sheet-foot');
+  $('#me-body').addEventListener('click', (e) => {
+    const t = e.target;
+    let b;
+    if ((b = t.closest('[data-me]'))) return onMe(b.dataset.me);
+    if ((b = t.closest('[data-mapv]'))) {
+      localStorage.setItem('nm.map', b.dataset.mapv);
+      const u = new URL(location.href);
+      u.searchParams.delete('map');
+      location.href = u.toString();
+    }
+  });
+  setupSheetSwipe();
   body.addEventListener('click', (e) => {
     const t = e.target;
     let b;

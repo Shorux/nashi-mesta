@@ -80,12 +80,17 @@
       <div id="list-items" class="list-items"></div>
     </section>
 
+    <section id="me-page" class="list me-page" hidden aria-label="Профиль">
+      <div id="me-body" class="me-body"></div>
+    </section>
+
     <div id="hint" class="hint" hidden>Зажми точку на карте, чтобы поставить булавку</div>
     <div id="map-error" class="map-error" hidden>
       <span>Карта не загрузилась</span>
       <button class="btn tonal" id="map-retry">Повторить</button>
     </div>
 
+    <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
     <nav class="bar" aria-label="Навигация">
       <div class="bar-side">
       <div class="bar-pill">
@@ -95,13 +100,12 @@
         <button class="bar-item" data-view="list" aria-pressed="false" aria-label="Список">
           <svg class="ic"><use href="#i-list"/></svg><span class="bar-label">Список</span>
         </button>
-        <button class="bar-item" id="me-btn" aria-label="Профиль">
+        <button class="bar-item" id="me-btn" data-view="me" aria-pressed="false" aria-label="Профиль">
           <span class="avatar mini" id="me-avatar">👦</span><span class="bar-label" id="me-label">Я</span>
         </button>
       </div>
       </div>
       <div class="bar-side">
-        <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
         <button class="bar-fab" id="add-btn" aria-label="Добавить место"><svg class="ic"><use href="#i-add"/></svg></button>
       </div>
     </nav>
