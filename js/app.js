@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219214738';
-import { buildStyle } from './map-style.js?v=20261219214738';
-import { parseLocation } from './links.js?v=20261219214738';
-import { compressImage } from './image.js?v=20261219214738';
+import { createStore, resetDemo } from './data.js?v=20261219215459';
+import { buildStyle } from './map-style.js?v=20261219215459';
+import { parseLocation } from './links.js?v=20261219215459';
+import { compressImage } from './image.js?v=20261219215459';
 
-const APP_V = '20261219214738'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219215459'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -746,7 +746,7 @@ async function openCard(id, { pick = false } = {}) {
     html += `<div class="pick-bar"><span>🎲 Может, сюда?</span><button type="button" class="btn tonal" data-act="repick">${icon('shuffle', 's')}Другое</button></div>`;
   }
   if (photos.length) {
-    html += `<div class="carousel-wrap"><div class="carousel" id="carousel">${photos.map((ph, i) => `<img alt="Фото ${i + 1} из ${photos.length}" data-ph="${i}">`).join('')}</div>
+    html += `<div class="carousel-wrap"><div class="carousel${photos.length > 1 ? ' multi' : ''}" id="carousel">${photos.map((ph, i) => `<img alt="Фото ${i + 1} из ${photos.length}" data-ph="${i}">`).join('')}</div>
       ${photos.length > 1 ? `<button type="button" class="carousel-all" data-grid="1">${icon('grid', 's')}Все фото · ${photos.length}</button>
       <span class="carousel-count" id="carousel-count">1 из ${photos.length}</span>` : ''}</div>`;
   }
@@ -782,7 +782,9 @@ async function openCard(id, { pick = false } = {}) {
   const car = $('#carousel');
   if (car && photos.length > 1) {
     car.addEventListener('scroll', () => {
-      const i = Math.round(car.scrollLeft / car.clientWidth);
+      const step = imgs[0].offsetWidth + 8;
+      const end = car.scrollLeft >= car.scrollWidth - car.clientWidth - 2;
+      const i = end ? photos.length - 1 : Math.round(car.scrollLeft / step);
       $('#carousel-count').textContent = `${i + 1} из ${photos.length}`;
     }, { passive: true });
   }
@@ -901,13 +903,23 @@ function heartsCard(p) {
   return `<div class="hearts-card" id="hearts-card">${order.map(row).join('')}</div>`;
 }
 
+// фото визита мозаикой: 1 — широкое, 2 — пополам, 3 — большое и два сбоку, 4+ — 2×2 с «+N»
+function mosaicHtml(photos) {
+  const n = photos.length;
+  const shown = photos.slice(0, 4);
+  return `<div class="thumbs mosaic n${Math.min(n, 4)}">${shown.map((ph, i) => {
+    const more = i === 3 && n > 4 ? `<span class="m-more" aria-hidden="true">+${n - 4}</span>` : '';
+    return `<div class="m-tile"><img data-path="${esc(ph.path)}" alt="Фото ${i + 1} из ${n}">${more}</div>`;
+  }).join('')}</div>`;
+}
+
 function visitHtml(v) {
   return `<div class="visit" data-visit="${v.id}">
     <div class="visit-head">
       <div class="visit-when"><span class="visit-date">${fmtDate(v.visited_on)}</span><span class="visit-by">${addedBy(v.created_by)}</span></div>
       <button class="btn visit-edit" data-act="edit-visit" data-id="${v.id}" aria-label="Изменить визит">${icon('edit', 's')}Изменить</button>
     </div>
-    ${v.photos.length ? `<div class="thumbs">${v.photos.map((ph) => `<img data-path="${esc(ph.path)}" alt="">`).join('')}</div>` : ''}
+    ${v.photos.length ? mosaicHtml(v.photos) : ''}
     ${v.note ? `<p class="visit-note">${esc(v.note)}</p>` : ''}
     ${isSafeUrl(v.album_url) ? `<div class="visit-links"><a class="btn text" href="${esc(v.album_url)}" target="_blank" rel="noopener">${icon('open', 's')}Все фото</a></div>` : ''}
   </div>`;

@@ -20,8 +20,8 @@
 //                     photos:[{ id, visit_id, path, position }] }],
 //           ratings:{ 'Шохрух': 1..5, 'Шохида': 1..5 } }
 
-import config from './config.js?v=20261219214738';
-import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261219214738';
+import config from './config.js?v=20261219215459';
+import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261219215459';
 
 const uuid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -53,7 +53,7 @@ function seedPlaces() {
       ratings: { [S]: 5, [H]: 5 },
       visits: [
         visit('2026-03-08', 'Вернулись сюда ровно через год. Тот же столик у окна.', H, '☕', 3, 'https://photos.app.goo.gl/demo'),
-        visit('2025-03-08', 'Первое свидание. Я опоздал на десять минут, а ты сделала вид, что не заметила.', S, '☕', 4),
+        visit('2025-03-08', 'Первое свидание. Я опоздал на десять минут, а ты сделала вид, что не заметила.', S, '☕', 6),
       ],
     }),
     place({

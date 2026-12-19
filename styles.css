@@ -719,3 +719,20 @@ body.viewing { overflow: hidden; }
 .icon-btn { flex: none; width: 44px; min-height: 44px; height: 44px; padding: 0; justify-content: center; align-self: flex-start; }
 .icon-btn .ic { width: 22px; height: 22px; }
 .delete-place { display: flex; margin: 28px auto 0; min-height: 44px; font-size: 15px; background: transparent; }
+
+/* фото красивее: карусель с выглядывающим следующим, мозаика визита, сетка плотнее */
+.carousel img { height: 248px; scroll-snap-align: start; }
+.carousel.multi img { width: calc(100% - 40px); }
+.thumbs.mosaic { display: grid; gap: 4px; margin-top: 12px; overflow: hidden; border-radius: var(--r-l); height: 200px; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.thumbs.mosaic.n1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.thumbs.mosaic.n2 { grid-template-rows: 1fr; height: 168px; }
+.thumbs.mosaic.n3 { grid-template-columns: 2fr 1fr; }
+.thumbs.mosaic.n3 .m-tile:first-child { grid-row: span 2; }
+.thumbs.mosaic.n4 { height: 240px; }
+.m-tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-high); }
+.thumbs.mosaic img { width: 100%; height: 100%; border-radius: 0; display: block; object-fit: cover; }
+.m-more { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(31, 26, 22, 0.5); color: #fff; font-size: 24px; font-weight: 700; pointer-events: none; }
+.v-grid { gap: 3px; padding: 4px 12px calc(var(--safe-b) + 20px); }
+.v-cell { border-radius: 6px; }
+.v-day { margin: 16px 4px 6px; }
+.v-day:first-child { margin-top: 4px; }
