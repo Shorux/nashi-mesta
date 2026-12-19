@@ -1,7 +1,9 @@
-import { createStore, resetDemo } from './data.js';
-import { buildStyle } from './map-style.js';
-import { parseLocation } from './links.js';
-import { compressImage } from './image.js';
+import { createStore, resetDemo } from './data.js?v=20261219183206';
+import { buildStyle } from './map-style.js?v=20261219183206';
+import { parseLocation } from './links.js?v=20261219183206';
+import { compressImage } from './image.js?v=20261219183206';
+
+const APP_V = '20261219183206'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -1637,3 +1639,19 @@ async function openTrash() {
     }
   };
 }
+
+
+/* ───────────── новая версия: кнопка «Обновить» ─────────────
+   Раз в 5 минут и при возврате на вкладку сверяем version.json; вышла новая — показываем полоску. */
+async function checkUpdate() {
+  if (APP_V === 'dev' || !$('#update-bar').hidden) return;
+  try {
+    const r = await fetch('version.json', { cache: 'no-store' });
+    const { v } = await r.json();
+    if (v && v !== APP_V) $('#update-bar').hidden = false;
+  } catch {}
+}
+$('#update-btn').onclick = () => location.reload();
+setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkUpdate());
+setTimeout(checkUpdate, 15000);
