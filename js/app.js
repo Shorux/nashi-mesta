@@ -192,6 +192,11 @@ async function initMap() {
   map.once('load', () => $('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
   setupLongPress(map);
   setupLocate(map);
+  let raf = 0;
+  map.on('zoom', () => {
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateClusters(); });
+  });
+  map.on('moveend', updateClusters);
   map.on('click', (e) => {
     if (S.move) return;
     if (S.sheetKind === 'card' || S.sheetKind === 'add-menu') closeSheet();
@@ -385,11 +390,73 @@ function renderMarkers() {
     el.dataset.id = p.id;
     S.markers.set(p.id, m);
   }
+  updateClusters();
+}
+
+/* Булавки, что на экране ближе 46 px, сливаются в одну с числом мест; нажатие — приблизить к ним. */
+const CLUSTER_PX = 52;
+function updateClusters() {
+  const map = S.map;
+  if (!map) return;
+  for (const c of S.clusters || []) c.remove();
+  S.clusters = [];
+  const pts = [];
+  for (const [id, m] of S.markers) {
+    const el = m.getElement();
+    el.style.visibility = '';
+    if (id === S.selected) continue; // выбранная всегда видна отдельно
+    pts.push({ id, m, xy: map.project(m.getLngLat()) });
+  }
+  // слияние цепочкой: если A рядом с B, а B рядом с C — все трое в одной группе
+  const root = pts.map((_, i) => i);
+  const find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++)
+      if (Math.hypot(pts[i].xy.x - pts[j].xy.x, pts[i].xy.y - pts[j].xy.y) < CLUSTER_PX) root[find(i)] = find(j);
+  const groups = new Map();
+  pts.forEach((pt, i) => {
+    const r = find(i);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(pt);
+  });
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    for (const g of group) g.m.getElement().style.visibility = 'hidden';
+    const lng = group.reduce((t, g) => t + g.m.getLngLat().lng, 0) / group.length;
+    const lat = group.reduce((t, g) => t + g.m.getLngLat().lat, 0) / group.length;
+    const ids = group.map((g) => g.id);
+    const anyWere = ids.some((id) => placeById(id)?.kind === 'were');
+    const el = document.createElement('div');
+    el.className = 'marker';
+    el.setAttribute('role', 'button');
+    el.innerHTML = `<div class="pin cluster ${anyWere ? 'were' : 'want'}"><span class="pin-drop"></span><span class="pin-face">${group.length}</span></div>`;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openCluster(ids);
+    });
+    const c = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
+    el.setAttribute('aria-label', `${plural(group.length, 'место', 'места', 'мест')} рядом`);
+    S.clusters.push(c);
+  }
+}
+function openCluster(ids) {
+  const places = ids.map(placeById).filter(Boolean);
+  const b = new maplibregl.LngLatBounds();
+  for (const p of places) b.extend([p.lng, p.lat]);
+  const cam = S.map.cameraForBounds(b, { padding: { top: 140, bottom: 220, left: 70, right: 70 }, maxZoom: 18 });
+  // если места почти в одной точке — приближение не разведёт: показываем список
+  if (!cam || cam.zoom >= 17.5 || S.map.getZoom() >= 17) {
+    const rows = places.map((p) => `<button class="menu-item" data-open="${p.id}"><span class="menu-ic">${esc(p.emoji)}</span>
+      <span class="menu-main"><b>${esc(p.title)}</b><span>${p.kind === 'were' ? plural(p.visits.length, 'визит', 'визита', 'визитов') : 'Хотим'}</span></span></button>`).join('');
+    return openSheet('add-menu', `<h2 class="sheet-title" id="sheet-title">${plural(places.length, 'место', 'места', 'мест')} здесь</h2><div class="menu" style="margin-top:14px">${rows}</div>`);
+  }
+  S.map.easeTo({ ...cam, duration: 700 });
 }
 
 function selectPin(id) {
   S.selected = id;
   for (const [pid, m] of S.markers) m.getElement().firstElementChild.classList.toggle('selected', pid === id);
+  updateClusters();
 }
 
 function flyToPlace(p, opts = {}) {
@@ -1307,6 +1374,7 @@ function bindUi() {
     if ((b = t.closest('[data-heart]'))) return onHeart(Number(b.dataset.heart));
     if ((b = t.closest('[data-add]'))) return b.dataset.add === 'here' ? addHere() : openLinkForm();
     if ((b = t.closest('[data-me]'))) return onMe(b.dataset.me);
+    if ((b = t.closest('[data-open]'))) return openCard(b.dataset.open);
     if ((b = t.closest('[data-mapv]'))) {
       localStorage.setItem('nm.map', b.dataset.mapv);
       const u = new URL(location.href);

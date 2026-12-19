@@ -661,3 +661,7 @@ body.viewing { overflow: hidden; }
 .maplibregl-ctrl-attrib.maplibregl-compact { margin: 0; background: rgba(255,255,255,.85); font-size: 11px; }
 .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { opacity: .55; }
 
+
+/* группа булавок: число мест вместо эмодзи */
+.pin.cluster .pin-face { font-size: 17px; font-weight: 800; font-family: inherit; background: var(--primary); color: #fff; }
+.pin.cluster.want .pin-face { background: var(--want, #6b4bb3); }
