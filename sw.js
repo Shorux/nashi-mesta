@@ -1,7 +1,7 @@
 // Сервис-воркер: держит оболочку сайта, чтобы он открывался с главного экрана быстро.
 // Тайлы карты и фото не кэшируем: они чужие (OpenFreeMap) или приватные (подписанные ссылки).
-const CACHE = 'nm-shell-20261219213828';
-const SHELL = ['./', 'index.html', 'styles.css?v=20261219213828', 'js/app.js?v=20261219213828', 'js/data.js?v=20261219213828', 'js/map-style.js?v=20261219213828', 'js/links.js?v=20261219213828', 'js/image.js?v=20261219213828', 'js/config.js?v=20261219213828', 'icons/icon.svg', 'manifest.webmanifest'];
+const CACHE = 'nm-shell-20261219214247';
+const SHELL = ['./', 'index.html', 'styles.css?v=20261219214247', 'js/app.js?v=20261219214247', 'js/data.js?v=20261219214247', 'js/map-style.js?v=20261219214247', 'js/links.js?v=20261219214247', 'js/image.js?v=20261219214247', 'js/config.js?v=20261219214247', 'icons/icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,8 +16,10 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }) // сверять с сервером, а не брать из кэша браузера
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
         return res;
       })
       .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))),

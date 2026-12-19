@@ -101,7 +101,7 @@ begin
     update history set restored = true where id = hid;
   end if;
   -- пометить сами вставки как возврат
-  update history set action = 'restore' where id in (select id from history where action = 'insert' and at >= now() - interval '2 seconds' and who is not distinct from nm_who());
+  update history set action = 'restore' where id in (select id from history where action = 'insert' and at = now()); -- now() — начало этой транзакции: ровно вставки этой функции
 end $$;
 
 revoke all on function public.nm_trash(), public.nm_restore(bigint) from public, anon;

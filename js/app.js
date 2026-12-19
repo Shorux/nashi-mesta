@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261219213828';
-import { buildStyle } from './map-style.js?v=20261219213828';
-import { parseLocation } from './links.js?v=20261219213828';
-import { compressImage } from './image.js?v=20261219213828';
+import { createStore, resetDemo } from './data.js?v=20261219214247';
+import { buildStyle } from './map-style.js?v=20261219214247';
+import { parseLocation } from './links.js?v=20261219214247';
+import { compressImage } from './image.js?v=20261219214247';
 
-const APP_V = '20261219213828'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261219214247'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -86,6 +86,7 @@ function vibrate(ms) {
 /* ───────────── вход ───────────── */
 
 async function boot() {
+  if (history.state && history.state.nm) history.replaceState(null, ''); // осталось от прошлой загрузки
   const signed = store.mode === 'demo' ? localStorage.getItem('nm.auth') === '1' : await store.isSignedIn().catch(() => false);
   if (!signed) return showLogin();
   if (!PEOPLE.includes(S.who)) return showWho();
@@ -231,6 +232,10 @@ function setupLocate(map) {
   };
   const onErr = (err) => {
     btn.classList.remove('busy');
+    if (err.code === 1 && watch != null) {
+      navigator.geolocation.clearWatch(watch);
+      watch = null;
+    }
     if (!fly) return;
     fly = false;
     toast(err.code === 1 ? 'Разреши доступ к месту в настройках браузера' : 'Не получилось узнать, где ты');
@@ -381,7 +386,7 @@ function renderMarkers() {
     if (S.selected === p.id) el.firstElementChild.classList.add('selected');
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (S.move) return;
+      if (S.move || S.saving) return;
       openCard(p.id);
     });
     const label = el.getAttribute('aria-label');
@@ -432,6 +437,7 @@ function updateClusters() {
     el.innerHTML = `<div class="pin cluster ${anyWere ? 'were' : 'want'}"><span class="pin-drop"></span><span class="pin-face">${group.length}</span></div>`;
     el.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (S.move || S.saving) return;
       openCluster(ids);
     });
     const c = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map);
@@ -720,7 +726,7 @@ function setupSheetDrag() {
 
 async function openCard(id, { pick = false } = {}) {
   const p = placeById(id);
-  if (!p) return;
+  if (!p || S.saving) return;
   if (S.draft) dropDraft();
   selectPin(id);
   setView('map');
@@ -825,8 +831,11 @@ function openViewer(p, i = 0, grid = false) {
   el.hidden = false;
   document.body.classList.add('viewing');
   syncBack();
+  const cur = V;
   photos.forEach(async (ph, k) => {
-    V.urls[k] = await store.getPhotoUrl(ph.path).catch(() => '');
+    const url = await store.getPhotoUrl(ph.path).catch(() => '');
+    if (V !== cur) return; // уже закрыли или открыли другое место
+    V.urls[k] = url;
     for (const img of $$(`#viewer img[data-k="${k}"]`)) img.src = V.urls[k];
   });
   if (grid) showGrid();
@@ -919,7 +928,11 @@ async function onCardAction(act, btn) {
   if (act === 'delete') {
     const ok = await confirmDialog(`Удалить «${p.title}»?`, p.kind === 'were' ? 'Визиты и фото удалятся вместе с ним. Вернуть можно из корзины 30 дней.' : 'Булавка исчезнет с карты.');
     if (!ok) return;
-    await store.deletePlace(p.id);
+    try {
+      await store.deletePlace(p.id);
+    } catch (e) {
+      return toast('Не удалилось. Проверь интернет');
+    }
     closeSheet();
     await reload();
     toast('Место удалено');
@@ -954,6 +967,7 @@ function revokeFormUrls() {
 }
 
 function startCreate(lngLat) {
+  if (S.saving) return toast('Подожди, ещё сохраняю');
   closeSheet();
   dropDraft();
   setView('map');
@@ -1163,7 +1177,9 @@ async function saveForm() {
   const total = 1 + (withVisit ? 1 : 0) + newPhotos;
   let done = 0;
   const step = (text) => {
-    $('#save-prog').hidden = false;
+    const prog = $('#save-prog');
+    if (!prog) return;
+    prog.hidden = false;
     $('#save-step').textContent = text;
     $('#save-bar').style.width = `${Math.max(6, Math.round((done / total) * 100))}%`;
     $('#save-btn').textContent = 'Сохраняю…';
@@ -1214,11 +1230,13 @@ async function saveForm() {
     $('#sheet').classList.remove('saving');
     for (const p of f.photos) if (p.state === 'up') p.state = 'err';
     renderPhotos();
-    $('#save-step').textContent = 'Не всё сохранилось. Проверь интернет и нажми «Повторить»';
-    $('#save-prog').classList.add('err');
-    const btn = $('#save-btn');
-    btn.disabled = false;
-    btn.textContent = 'Повторить';
+    if ($('#save-step')) {
+      $('#save-step').textContent = 'Не всё сохранилось. Проверь интернет и нажми «Повторить»';
+      $('#save-prog').classList.add('err');
+      const btn = $('#save-btn');
+      btn.disabled = false;
+      btn.textContent = 'Повторить';
+    } else toast('Не всё сохранилось. Проверь интернет');
     console.warn("save", e);
   }
 }
@@ -1274,15 +1292,23 @@ function startMove(place) {
   if (!m) return;
   closeSheet();
   S.move = { place, marker: m, orig: m.getLngLat() };
+  S.selected = place.id; // выбранная булавка не уходит в группу
+  updateClusters();
   syncBack();
   m.setDraggable(true);
   const inner = m.getElement().firstElementChild;
   inner.classList.add('selected');
-  m.on('dragstart', () => inner.classList.add('dragging'));
-  m.on('dragend', () => {
+  const onStart = () => inner.classList.add('dragging');
+  const onEnd = () => {
     inner.classList.remove('dragging');
     vibrate(15);
-  });
+  };
+  m.on('dragstart', onStart);
+  m.on('dragend', onEnd);
+  S.move.off = () => {
+    m.off('dragstart', onStart);
+    m.off('dragend', onEnd);
+  };
   $('#chips').hidden = true;
   $('#movebar').hidden = false;
   $('#hint').hidden = true;
@@ -1292,15 +1318,21 @@ async function endMove(save) {
   const mv = S.move;
   if (!mv) return;
   S.move = null;
+  mv.off?.();
   mv.marker.setDraggable(false);
   syncBack();
   $('#chips').hidden = false;
   $('#movebar').hidden = true;
   if (save) {
     const ll = mv.marker.getLngLat();
-    await store.savePlace({ id: mv.place.id, lat: ll.lat, lng: ll.lng });
-    await reload();
-    toast('Булавка передвинута');
+    try {
+      await store.savePlace({ id: mv.place.id, lat: ll.lat, lng: ll.lng });
+      await reload();
+      toast('Булавка передвинута');
+    } catch (e) {
+      mv.marker.setLngLat(mv.orig);
+      toast('Не сохранилось, булавка вернулась на место. Проверь интернет');
+    }
   } else mv.marker.setLngLat(mv.orig);
   openCard(mv.place.id);
 }
@@ -1575,11 +1607,7 @@ function bindUi() {
     else if (b.dataset.link === 'cancel') closeSheet();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (!$('#dialog').hidden) $('#dialog-cancel').click();
-      else if (S.move) endMove(false);
-      else closeSheet();
-    }
+    if (e.key === 'Escape') closeTopLayer();
   });
 }
 
@@ -1677,8 +1705,11 @@ function pickPlace(notId = null) {
   if (!wants.length) return toast('Сначала добавьте места в «Хотим»');
   const pool = wants.length > 1 ? wants.filter((p) => p.id !== notId) : wants;
   const p = pool[Math.floor(Math.random() * pool.length)];
-  if (S.filter.kind === 'were') {
-    S.filter.kind = 'all';
+  const f = S.filter;
+  if (f.kind === 'were' || f.emoji || f.special) {
+    f.kind = 'all';
+    f.emoji = null;
+    f.special = false;
     renderChips();
     renderMarkers();
   }
@@ -1689,8 +1720,8 @@ function pickPlace(notId = null) {
 /* ───────────── «В этот день»: раз в день — визит ровно месяц(ы) или год(ы) назад ───────────── */
 function memoryOfDay() {
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
-  if (localStorage.getItem('nm.otd') === today) return;
+  const day = today();
+  if (localStorage.getItem('nm.otd') === day) return;
   const d = now.getDate();
   const m = now.getMonth();
   const y = now.getFullYear();
@@ -1706,7 +1737,7 @@ function memoryOfDay() {
     }
   }
   if (!best) return;
-  localStorage.setItem('nm.otd', today);
+  localStorage.setItem('nm.otd', day);
   const { p, v, months } = best;
   const ago = months % 12 === 0 ? (months === 12 ? 'Год назад' : `${plural(months / 12, 'год', 'года', 'лет')} назад`) : `${plural(months, 'месяц', 'месяца', 'месяцев')} назад`;
   const ph = (v.photos || [])[0];
