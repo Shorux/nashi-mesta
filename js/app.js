@@ -1,9 +1,38 @@
-import { createStore, resetDemo } from './data.js?v=20261219222118';
-import { buildStyle } from './map-style.js?v=20261219222118';
-import { parseLocation } from './links.js?v=20261219222118';
-import { compressImage } from './image.js?v=20261219222118';
+import { createStore, resetDemo } from './data.js?v=20261220062038';
+import { buildStyle } from './map-style.js?v=20261220062038';
+import { parseLocation } from './links.js?v=20261220062038';
+import { compressImage } from './image.js?v=20261220062038';
 
-const APP_V = '20261219222118'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220062038'; // номер версии ставит scripts/stamp.mjs при выкладке
+
+/* ───────────── оболочка Android-приложения (android/) ─────────────
+   Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
+   внешние ссылки (Яндекс Карты, Go) открывает в других приложениях. */
+const NMApp = window.NMApp || null;
+function applyAppInsets() {
+  try {
+    const i = JSON.parse(NMApp.insets());
+    const st = document.documentElement.style;
+    for (const k of ['t', 'b', 'l', 'r']) st.setProperty('--safe-' + k, (+i[k] || 0) + 'px');
+  } catch {}
+}
+if (NMApp) {
+  document.documentElement.classList.add('in-app');
+  applyAppInsets();
+  window.addEventListener('nm-insets', applyAppInsets);
+}
+function openExt(url) {
+  if (NMApp) return NMApp.open(url);
+  window.open(url, '_blank', 'noopener');
+}
+// значки строки состояния: светлые поверх фото и тёмного просмотра, иначе тёмные
+let barsDark = null;
+function syncBars() {
+  if (!NMApp || !NMApp.bars) return;
+  const v = document.getElementById('viewer');
+  const dark = !!((v && !v.hidden && !v.classList.contains('grid-mode')) || (S.sheetKind === 'card' && C.exp && C.hero));
+  if (dark !== barsDark) NMApp.bars((barsDark = dark));
+}
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -630,6 +659,7 @@ let backPending = false;
 const anyOpen = () => !!(($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
 function syncBack() {
   queueMicrotask(() => {
+    syncBars();
     if (backPending) return;
     const guard = history.state && history.state.nm;
     if (anyOpen() && !guard) history.pushState({ nm: 1 }, '');
@@ -721,6 +751,7 @@ function setCardExp(on) {
   sheet.classList.toggle('exp', C.exp);
   sheet.classList.toggle('half', !C.exp);
   if (!C.exp) $('#sheet-body').scrollTo({ top: 0, behavior: 'smooth' });
+  syncBars();
 }
 const desktopSheet = () => matchMedia('(min-width: 720px)').matches;
 function setSheetY(y) {
@@ -992,6 +1023,7 @@ function closeViewer() {
 const vTop = (mid, right = '') => `<div class="v-top"><button type="button" class="v-btn" data-vclose="1" aria-label="Закрыть">${icon('close')}</button>
   <span class="v-title">${mid}</span>${right || '<span class="v-btn-gap"></span>'}</div>`;
 function showGrid() {
+  queueMicrotask(syncBars);
   const { p, photos, urls } = V;
   $('#viewer').className = 'viewer grid-mode';
   let html = vTop(`${esc(p.title)}<small>${plural(photos.length, 'фото', 'фото', 'фото')}</small>`);
@@ -1007,6 +1039,7 @@ function showGrid() {
   $('#viewer').innerHTML = html + '</div>';
 }
 function showStrip(i) {
+  queueMicrotask(syncBars);
   const { photos, urls } = V;
   const n = photos.length;
   $('#viewer').className = 'viewer strip-mode';
@@ -1068,8 +1101,8 @@ async function onCardAction(act, btn) {
   const p = placeById($('#sheet').dataset.place);
   if (!p) return;
   if (act === 'add-visit') return openVisitForm(p, null);
-  if (act === 'route') return window.open(`https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto`, '_blank', 'noopener');
-  if (act === 'taxi') return window.open(`https://3.redirect.appmetrica.yandex.com/route?end-lat=${p.lat}&end-lon=${p.lng}&appmetrica_tracking_id=1178268795219780156&ref=nashimesta`, '_blank', 'noopener');
+  if (act === 'route') return openExt(`https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto`);
+  if (act === 'taxi') return openExt(`https://3.redirect.appmetrica.yandex.com/route?end-lat=${p.lat}&end-lon=${p.lng}&appmetrica_tracking_id=1178268795219780156&ref=nashimesta`);
   if (act === 'repick') return pickPlace(p.id);
   if (act === 'went') return openVisitForm(p, null, { convert: true });
   if (act === 'edit') return openPlaceForm({ place: p });

@@ -1,0 +1,41 @@
+name: Android-приложение
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Ключ подписи
+        run: echo "${{ secrets.APK_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/nm.p12"
+      - name: Сборка
+        working-directory: android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/nm.p12
+          KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+      - name: Выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk nashi-mesta.apk
+          gh release create "app-${{ github.run_number }}" nashi-mesta.apk \
+            --title "Наши места 1.${{ github.run_number }}" \
+            --notes "Приложение для Android. Скачать: nashi-mesta.apk" --latest
