@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220064746';
-import { buildStyle } from './map-style.js?v=20261220064746';
-import { parseLocation } from './links.js?v=20261220064746';
-import { compressImage } from './image.js?v=20261220064746';
+import { createStore, resetDemo } from './data.js?v=20261220071122';
+import { buildStyle } from './map-style.js?v=20261220071122';
+import { parseLocation } from './links.js?v=20261220071122';
+import { compressImage } from './image.js?v=20261220071122';
 
-const APP_V = '20261220064746'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220071122'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -116,7 +116,9 @@ function vibrate(ms) {
 
 async function boot() {
   if (history.state && history.state.nm) history.replaceState(null, ''); // осталось от прошлой загрузки
-  const signed = store.mode === 'demo' ? localStorage.getItem('nm.auth') === '1' : await store.isSignedIn().catch(() => false);
+  // вход сохранён на устройстве — не выкидываем на пароль из-за плохой сети (библиотека входа грузится из интернета)
+  const saved = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  const signed = store.mode === 'demo' ? localStorage.getItem('nm.auth') === '1' : await store.isSignedIn().catch(() => saved);
   if (!signed) return showLogin();
   if (!PEOPLE.includes(S.who)) return showWho();
   startApp();
@@ -369,11 +371,17 @@ function maybeHint() {
 
 /* ───────────── данные ───────────── */
 
+addEventListener('online', () => reload.fails && reload());
 async function reload() {
   try {
     S.places = await store.listPlaces();
+    reload.fails = 0;
   } catch (e) {
-    toast('Не загрузилось: ' + e.message);
+    // плохая сеть: говорим один раз и тихо пробуем снова, пока не загрузится
+    if (!reload.fails) toast(navigator.onLine ? 'Не загрузилось, пробую ещё раз…' : 'Нет интернета — загружу, когда появится');
+    reload.fails = (reload.fails || 0) + 1;
+    clearTimeout(reload.t);
+    reload.t = setTimeout(reload, Math.min(30000, 3000 * reload.fails));
   }
   renderMarkers();
   renderChips();
