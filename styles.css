@@ -818,3 +818,37 @@ body.viewing { overflow: hidden; }
 #locate-btn { top: auto; right: calc(12px + var(--safe-r)); bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 14px); }
 .fm { top: calc(var(--safe-t) + 58px); }
 .hint { bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 76px); }
+
+/* поиск и заведения на карте (20.12.2026) */
+.locate.search-btn { top: calc(var(--safe-t) + 14px); bottom: auto; right: calc(56px + var(--safe-r)); width: 36px; height: 36px; }
+.locate.search-btn .ic { width: 20px; height: 20px; }
+.locate.search-btn::after { content: ''; position: absolute; inset: -4px; }
+.search { position: absolute; inset: 0; z-index: 45; display: flex; flex-direction: column; background: var(--field); padding-top: var(--safe-t); animation: fadein 140ms var(--ease); }
+.search-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px calc(12px + var(--safe-l)); }
+.search-top .icon-btn { flex: none; width: 48px; height: 48px; }
+.search-field { position: relative; flex: 1; min-width: 0; }
+.search-field input {
+  width: 100%; height: 48px; padding: 0 44px 0 16px; border-radius: 16px; border: 1px solid var(--hair); background: var(--card);
+  font: inherit; font-size: 16px; color: var(--on-surface); outline: none;
+}
+.search-field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(122, 82, 51, 0.14); }
+.search-field input::-webkit-search-cancel-button { display: none; }
+.search-clear { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--on-surface-variant); display: flex; align-items: center; justify-content: center; }
+.search-res { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(var(--safe-b) + 24px); }
+.sx-title { font-size: 13px; font-weight: 700; color: var(--on-surface-variant); padding: 14px 8px 6px; }
+.sx-note { color: var(--on-surface-variant); padding: 12px 8px; font-size: 15px; line-height: 1.45; }
+.sx-row {
+  width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 6px;
+  border: 0; border-radius: 18px; background: var(--card); text-align: left; font: inherit; color: var(--on-surface);
+}
+.sx-row:active { background: var(--surface-high); }
+.sx-emo { flex: none; width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: var(--surface-high); }
+.sx-emo.were { background: var(--were-container, #f6e1cf); }
+.sx-emo.want { background: var(--want-container, #ece4fb); }
+.sx-emo.special { background: #fbefc7; }
+.sx-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sx-text b { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-text small { font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poi-sub { font-size: 14px; color: var(--on-surface-variant); margin-top: 4px; }
+.poi-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--primary); border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(122, 82, 51, 0.22); }
+@supports (corner-shape: squircle) { .search, .search-res, .poi-dot { corner-shape: round; } }

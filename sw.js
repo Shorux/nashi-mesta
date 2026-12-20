@@ -1,7 +1,7 @@
 // Сервис-воркер: держит оболочку сайта, чтобы он открывался с главного экрана быстро.
 // Тайлы карты и фото не кэшируем: они чужие (OpenFreeMap) или приватные (подписанные ссылки).
-const CACHE = 'nm-shell-20261220083256';
-const SHELL = ['./', 'index.html', 'styles.css?v=20261220083256', 'js/app.js?v=20261220083256', 'js/data.js?v=20261220083256', 'js/map-style.js?v=20261220083256', 'js/links.js?v=20261220083256', 'js/image.js?v=20261220083256', 'js/config.js?v=20261220083256', 'icons/icon.svg', 'manifest.webmanifest'];
+const CACHE = 'nm-shell-20261220130825';
+const SHELL = ['./', 'index.html', 'styles.css?v=20261220130825', 'js/app.js?v=20261220130825', 'js/data.js?v=20261220130825', 'js/map-style.js?v=20261220130825', 'js/links.js?v=20261220130825', 'js/image.js?v=20261220130825', 'js/config.js?v=20261220130825', 'icons/icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

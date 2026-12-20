@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap&subset=cyrillic" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="styles.css?v=20261220083256" rel="stylesheet">
+  <link href="styles.css?v=20261220130825" rel="stylesheet">
 </head>
 <body>
   <!-- Вход -->
@@ -91,6 +91,7 @@
     </div>
 
     <button class="locate" id="locate-btn" aria-label="Где я"><svg class="ic"><use href="#i-here"/></svg></button>
+    <button class="locate search-btn" id="search-btn" aria-label="Поиск"><svg class="ic"><use href="#i-search"/></svg></button>
     <button class="locate pick-btn" id="pick-btn" aria-label="Куда пойдём? Случайное место из «Хотим»" title="Куда пойдём?">🎲</button>
     <div class="update-bar" id="update-bar" hidden role="status">
       <span>Вышла новая версия</span>
@@ -166,6 +167,7 @@
     <symbol id="i-camera" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 0h7v7h-7v-7z"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></symbol>
@@ -177,6 +179,6 @@
   </svg>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <script type="module" src="js/app.js?v=20261220083256"></script>
+  <script type="module" src="js/app.js?v=20261220130825"></script>
 </body>
 </html>

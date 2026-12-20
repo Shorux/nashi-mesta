@@ -50,18 +50,30 @@ function setPaint(layer, key, value) {
   layer.paint[key] = value;
 }
 
-export async function buildStyle(variant = 'a') {
+export async function buildStyle(variant = 'a', groups = {}) {
   const p = PALETTES[variant] || PALETTES.a;
   const res = await fetch(STYLE_URL);
   if (!res.ok) throw new Error('style ' + res.status);
   const style = await res.json();
 
+  // Подписи и значки — группами, каждую можно выключить (просьба 20.12.2026): заведения, названия, метро.
+  const name = ['coalesce', ['get', 'name:ru'], ['get', 'name'], ['get', 'name_int']];
+  const vis = (g) => (groups[g] === false ? 'none' : 'visible');
   const keep = [];
   for (const layer of style.layers) {
     const id = layer.id;
     const t = layer.type;
-    // Ни одного готового названия, номера дороги или значка POI.
-    if (t === 'symbol') continue;
+    if (t === 'symbol') {
+      let g = null;
+      if (/^poi_/.test(id) || id === 'airport') g = 'poi';
+      else if (/^(highway-name|label_|water_name|waterway_line_label)/.test(id)) g = 'labels';
+      if (!g) continue; // стрелки одностороннего движения, номера трасс
+      layer.metadata = { ...(layer.metadata || {}), 'nm:group': g };
+      layer.layout = { ...(layer.layout || {}), visibility: vis(g) };
+      if (layer.layout['text-field']) layer.layout['text-field'] = name;
+      keep.push(layer);
+      continue;
+    }
     if (t === 'raster') continue; // рельеф Natural Earth
     if (id.startsWith('boundary')) continue;
     if (id === 'park_outline' || id === 'landuse_residential') continue;
@@ -127,10 +139,11 @@ export async function buildStyle(variant = 'a') {
   // Для ориентира — только станции метро (просьба 19.12.2026). Вид 20.12.2026: синий скруглённый квадрат «M»,
   // название под ним; проявляются плавно при приближении. Значок «metro-m» рисует app.js (metroIcon).
   const metro = ['all', ['==', ['get', 'class'], 'railway'], ['==', ['get', 'subclass'], 'subway']];
-  const name = ['coalesce', ['get', 'name:ru'], ['get', 'name'], ['get', 'name_int']];
   keep.push({
     id: 'metro', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 11, filter: metro,
+    metadata: { 'nm:group': 'metro' },
     layout: {
+      visibility: vis('metro'),
       'icon-image': 'metro-m',
       'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 13, 0.92, 16, 1.1],
       'icon-padding': 2,
@@ -156,8 +169,6 @@ export async function buildStyle(variant = 'a') {
   // Земля шаром (просьба 20.12.2026): виден при отдалении, на масштабе города карта плоская.
   style.projection = { type: 'globe' };
   style.sky = { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] };
-  // Значков нет — спрайт не нужен; шрифты остаются только для подписей метро.
-  delete style.sprite;
   delete style.sources.ne2_shaded;
   if (variant === 'b') style.light = { anchor: 'viewport', color: '#ffffff', intensity: 0.32, position: [1.4, 200, 35] };
   return style;

@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220083256';
-import { buildStyle } from './map-style.js?v=20261220083256';
-import { parseLocation } from './links.js?v=20261220083256';
-import { compressImage } from './image.js?v=20261220083256';
+import { createStore, resetDemo } from './data.js?v=20261220130825';
+import { buildStyle } from './map-style.js?v=20261220130825';
+import { parseLocation } from './links.js?v=20261220130825';
+import { compressImage } from './image.js?v=20261220130825';
 
-const APP_V = '20261220083256'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220130825'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -195,7 +195,7 @@ async function initMap() {
   $('#map-error').hidden = true;
   let style;
   try {
-    style = await buildStyle(variant());
+    style = await buildStyle(variant(), layerPrefs());
   } catch {
     $('#map-error').hidden = false;
     return;
@@ -234,7 +234,9 @@ async function initMap() {
   map.on('moveend', updateClusters);
   map.on('click', (e) => {
     if (S.move) return;
-    if (S.sheetKind === 'card' || S.sheetKind === 'add-menu') closeSheet();
+    const f = !S.saving && poiAt(e.point);
+    if (f) return openPoi(f);
+    if (S.sheetKind === 'card' || S.sheetKind === 'add-menu' || S.sheetKind === 'poi') closeSheet();
   });
   await new Promise((r) => (map.loaded() ? r() : map.once('load', r)));
 }
@@ -606,6 +608,11 @@ function renderFilterMenu(emojis) {
     html += row('emoji:', 'Любой', !f.emoji, true);
     for (const k of emojis) html += row('emoji:' + k.e, `<span class="emo">${k.e}</span>${k.t}`, f.emoji === k.e, true);
   }
+  const L = layerPrefs();
+  html += '<div class="fm-sep"></div><div class="fm-title">На карте</div>';
+  html += row('layer:poi', '<span class="emo">🏪</span>Заведения и магазины', L.poi, false);
+  html += row('layer:labels', '<span class="emo">🔤</span>Названия улиц и районов', L.labels, false);
+  html += row('layer:metro', '<span class="emo">Ⓜ️</span>Метро', L.metro, false);
   m.innerHTML = html;
   m.hidden = false;
 }
@@ -625,6 +632,10 @@ const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-ch
 function onChip(key) {
   if (key === 'pick') return pickPlace();
   if (key === 'menu') return toggleFilterMenu();
+  if (key.startsWith('layer:')) {
+    toggleLayer(key.slice(6));
+    return renderChips();
+  }
   const f = S.filter;
   if (key.startsWith('kind:')) {
     f.kind = key.slice(5);
@@ -654,6 +665,8 @@ function setView(v) {
   if (v !== 'map' && S.filterOpen) closeFilterMenu();
   $('#locate-btn').hidden = v !== 'map';
   $('#pick-btn').hidden = v !== 'map';
+  $('#search-btn').hidden = v !== 'map';
+  if (v !== 'map' && S.searchOpen) closeSearch();
   if (v === 'me') {
     $('#hint').hidden = true;
     closeSheet();
@@ -741,6 +754,10 @@ function closeSheet() {
   S.sheetKind = null;
   $('#sheet').classList.remove('open');
   C.exp = false;
+  if (S.poiMarker) {
+    S.poiMarker.remove();
+    S.poiMarker = null;
+  }
   $('#scrim').hidden = true;
   if (was && S.draft && !S.move) dropDraft();
   if (S.selected) selectPin(null);
@@ -753,7 +770,7 @@ function closeSheet() {
    «защитная» запись. «Назад» снимает её — закрываем верхний слой и, если ещё что-то открыто, кладём снова.
    Когда всё закрыли кнопкой, сами убираем запись, чтобы следующий «назад» не пропал впустую. */
 let backPending = false;
-const anyOpen = () => !!(S.filterOpen || ($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
+const anyOpen = () => !!(S.searchOpen || S.filterOpen || ($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
 function syncBack() {
   queueMicrotask(() => {
     syncBars();
@@ -767,6 +784,7 @@ function syncBack() {
   });
 }
 function closeTopLayer() {
+  if (S.searchOpen) return closeSearch();
   if (S.filterOpen) return toggleFilterMenu(false);
   if ($('#viewer') && !$('#viewer').hidden) return closeViewer();
   if (!$('#dialog').hidden) return $('#dialog-cancel').click();
@@ -1246,18 +1264,18 @@ function revokeFormUrls() {
   form = null;
 }
 
-function startCreate(lngLat) {
+function startCreate(lngLat, prefill = null) {
   if (S.saving) return toast('Подожди, ещё сохраняю');
   closeSheet();
   dropDraft();
   setView('map');
-  const draft = { kind: 'were', emoji: '✨', title: '' };
+  const draft = { kind: prefill?.kind || 'were', emoji: prefill?.emoji || '✨', title: prefill?.title || '' };
   const el = pinEl(draft, true);
   el.classList.add('is-draft');
   const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lngLat).addTo(S.map);
   S.draft = { marker, lngLat };
   flyToPlace({ lng: lngLat.lng, lat: lngLat.lat }, { zoom: S.map.getZoom() });
-  openPlaceForm({ lngLat });
+  openPlaceForm({ lngLat, prefill });
 }
 
 function dropDraft() {
@@ -1297,15 +1315,15 @@ const formFoot = (saveLabel = 'Сохранить') =>
   `<div class="btn-row"><button class="btn tonal" data-form="cancel">Отмена</button><button class="btn filled" data-form="save" id="save-btn">${saveLabel}</button></div>`;
 
 /* Место: создать или изменить */
-function openPlaceForm({ place = null, lngLat = null }) {
+function openPlaceForm({ place = null, lngLat = null, prefill = null }) {
   const isNew = !place;
   revokeFormUrls();
   form = {
     type: 'place',
     place,
     lngLat,
-    kind: place?.kind || 'were',
-    emoji: place?.emoji || '☕',
+    kind: place?.kind || prefill?.kind || 'were',
+    emoji: place?.emoji || prefill?.emoji || '☕',
     special: !!place?.special,
     hearts: place ? place.ratings[S.who] || 0 : 0,
     photos: [],
@@ -1319,7 +1337,7 @@ function openPlaceForm({ place = null, lngLat = null }) {
         <button type="button" data-kind="want" class="${form.kind === 'want' ? 'on' : ''}" role="radio" aria-checked="${form.kind === 'want'}"><span class="dot want"></span>Хотим</button>
       </div>` : ''}
       <label class="field"><span class="field-label">Название</span>
-        <span class="field-row"><input name="title" maxlength="60" value="${esc(place?.title || '')}" placeholder="Например, «Наше кафе»" autocomplete="off" required></span></label>
+        <span class="field-row"><input name="title" maxlength="60" value="${esc(place?.title || prefill?.title || '')}" placeholder="Например, «Наше кафе»" autocomplete="off" required></span></label>
       <div class="field"><span class="field-label">Вид места</span>${emojiGrid(form.emoji)}</div>
       <button type="button" class="switch-row" id="special-row" aria-pressed="${form.special}">
         ${icon('star')}<span class="switch-main"><b>Особый момент</b><span>Булавка станет золотой</span></span>
@@ -1745,6 +1763,203 @@ function confirmDialog(title, text) {
   });
 }
 
+/* ───────────── слои карты, заведения и поиск (20.12.2026) ───────────── */
+
+const LAYER_DEF = { poi: true, labels: true, metro: true };
+function layerPrefs() {
+  try {
+    return { ...LAYER_DEF, ...JSON.parse(localStorage.getItem('nm.layers') || '{}') };
+  } catch {
+    return { ...LAYER_DEF };
+  }
+}
+function toggleLayer(g) {
+  const L = layerPrefs();
+  L[g] = !L[g];
+  localStorage.setItem('nm.layers', JSON.stringify(L));
+  if (!S.map) return;
+  for (const l of S.map.getStyle().layers) {
+    if (l.metadata?.['nm:group'] === g) S.map.setLayoutProperty(l.id, 'visibility', L[g] ? 'visible' : 'none');
+  }
+}
+
+// что это за место — по классу OpenStreetMap
+const POI_KIND = {
+  cafe: ['Кафе', '☕'], ice_cream: ['Мороженое', '☕'], bakery: ['Пекарня', '☕'], coffee: ['Кофейня', '☕'],
+  restaurant: ['Ресторан', '🍽'], fast_food: ['Фастфуд', '🍽'], food_court: ['Фудкорт', '🍽'], bar: ['Бар', '🍽'], pub: ['Паб', '🍽'], beer: ['Бар', '🍽'],
+  cinema: ['Кинотеатр', '🎬'], park: ['Парк', '🌳'], garden: ['Сад', '🌳'],
+  shop: ['Магазин', '🛍'], grocery: ['Продукты', '🛍'], supermarket: ['Супермаркет', '🛍'], convenience: ['Магазин', '🛍'], mall: ['Торговый центр', '🛍'],
+  clothing_store: ['Одежда', '🛍'], clothes: ['Одежда', '🛍'], department_store: ['Универмаг', '🛍'],
+  museum: ['Музей', '🏛'], theatre: ['Театр', '🎡'], attraction: ['Достопримечательность', '🎡'], zoo: ['Зоопарк', '🎡'],
+  theme_park: ['Парк развлечений', '🎡'], amusement_park: ['Парк развлечений', '🎡'], bowling_alley: ['Боулинг', '🎡'], stadium: ['Стадион', '🎡'],
+  peak: ['Вершина', '⛰'], mountain: ['Горы', '⛰'],
+  pharmacy: ['Аптека', '✨'], hospital: ['Больница', '✨'], bank: ['Банк', '✨'], hotel: ['Гостиница', '✨'], lodging: ['Гостиница', '✨'],
+  fuel: ['Заправка', '✨'], school: ['Школа', '✨'], college: ['Учёба', '✨'], university: ['Университет', '✨'], place_of_worship: ['Храм', '✨'],
+  subway: ['Станция метро', '✨'], railway: ['Станция', '✨'], bus: ['Остановка', '✨'],
+};
+const poiKind = (...keys) => keys.map((k) => POI_KIND[k]).find(Boolean) || [null, '✨'];
+
+function poiAt(pt) {
+  if (!S.map) return null;
+  const layers = S.map.getStyle().layers
+    .filter((l) => ['poi', 'metro'].includes(l.metadata?.['nm:group']) && S.map.getLayoutProperty(l.id, 'visibility') !== 'none')
+    .map((l) => l.id);
+  if (!layers.length) return null;
+  const r = 14;
+  const f = S.map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers })[0];
+  if (!f || f.geometry.type !== 'Point') return null;
+  const pr = f.properties || {};
+  const title = pr['name:ru'] || pr.name || pr.name_int;
+  if (!title) return null;
+  const [label, emoji] = poiKind(pr.subclass, pr.class);
+  const [lng, lat] = f.geometry.coordinates;
+  return { name: title, sub: label || '', emoji, lngLat: { lng, lat } };
+}
+
+function openPoi(o) {
+  if (S.saving) return;
+  closeSheet();
+  S.poi = o;
+  const el = document.createElement('div');
+  el.className = 'poi-dot';
+  S.poiMarker = new maplibregl.Marker({ element: el }).setLngLat(o.lngLat).addTo(S.map);
+  const html = `<div class="place-head">
+      <span class="place-emoji want">${esc(o.emoji)}</span>
+      <div class="place-head-main"><h2 class="place-title" id="sheet-title">${esc(o.name)}</h2>${o.sub ? `<div class="poi-sub">${esc(o.sub)}</div>` : ''}</div>
+    </div>
+    <div class="actions">
+      <button class="btn filled wide" data-poi="want">${icon('add')}Хотим сюда</button>
+      <div class="btn-row">
+        <button class="btn tonal" data-poi="were">${icon('check', 's')}Уже были</button>
+        <button class="btn tonal" data-poi="route">${icon('route', 's')}Маршрут</button>
+      </div>
+    </div>`;
+  openSheet('poi', html);
+  flyToPlace(o.lngLat, { zoom: 16, cover: 300 });
+}
+function onPoiAct(a) {
+  const o = S.poi;
+  if (!o) return;
+  if (a === 'route') return openExt(`https://yandex.ru/maps/?rtext=~${o.lngLat.lat},${o.lngLat.lng}&rtt=auto`);
+  startCreate(new maplibregl.LngLat(o.lngLat.lng, o.lngLat.lat), { title: o.name.slice(0, 60), emoji: o.emoji, kind: a === 'want' ? 'want' : 'were' });
+}
+
+/* поиск: наши места сразу, места на карте — Photon (OpenStreetMap), в округе Ташкента до Чимгана */
+const SX = { q: '', geo: [], state: 'idle', timer: 0, ctl: null };
+function openSearch() {
+  let el = $('#search');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'search';
+    el.className = 'search';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Поиск');
+    el.innerHTML = `<div class="search-top">
+        <button type="button" class="btn tonal icon-btn" data-sx="close" aria-label="Закрыть поиск">${icon('prev')}</button>
+        <div class="search-field"><input id="search-input" type="search" placeholder="Кафе, адрес или наше место" autocomplete="off" enterkeyhint="search" aria-label="Что найти">
+        <button type="button" class="search-clear" data-sx="clear" aria-label="Очистить" hidden>${icon('close', 's')}</button></div>
+      </div>
+      <div class="search-res" id="search-res"></div>`;
+    $('#app').append(el);
+    const input = $('#search-input');
+    input.addEventListener('input', () => onSearchInput(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        input.blur();
+      }
+    });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sx], [data-sx-place], [data-sx-geo]');
+      if (!b) return;
+      if (b.dataset.sx === 'close') return closeSearch();
+      if (b.dataset.sx === 'clear') {
+        input.value = '';
+        onSearchInput('');
+        return input.focus();
+      }
+      if (b.dataset.sxPlace) {
+        closeSearch();
+        return openCard(b.dataset.sxPlace);
+      }
+      const g = SX.geo[+b.dataset.sxGeo];
+      if (g) {
+        closeSearch();
+        openPoi(g);
+      }
+    });
+  }
+  el.hidden = false;
+  S.searchOpen = true;
+  closeSheet();
+  if (S.filterOpen) toggleFilterMenu(false);
+  syncBack();
+  renderSearch();
+  setTimeout(() => $('#search-input').focus(), 60);
+}
+function closeSearch() {
+  S.searchOpen = false;
+  const el = $('#search');
+  if (el) el.hidden = true;
+  $('#search-input')?.blur();
+  syncBack();
+}
+function onSearchInput(q) {
+  SX.q = q;
+  $('.search-clear').hidden = !q;
+  clearTimeout(SX.timer);
+  if (q.trim().length < 2) {
+    SX.ctl?.abort();
+    SX.geo = [];
+    SX.state = 'idle';
+    return renderSearch();
+  }
+  SX.state = 'loading';
+  renderSearch();
+  SX.timer = setTimeout(async () => {
+    SX.ctl?.abort();
+    const ctl = (SX.ctl = new AbortController());
+    const c = S.map ? S.map.getCenter() : { lat: CENTER[1], lng: CENTER[0] };
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&lat=${c.lat}&lon=${c.lng}&limit=8&bbox=68.5,40.6,70.7,42.0`;
+    try {
+      const d = await (await fetch(url, { signal: ctl.signal })).json();
+      SX.geo = (d.features || []).map((f) => {
+        const pr = f.properties || {};
+        const street = [pr.street, pr.housenumber].filter(Boolean).join(', ');
+        const [label, emoji] = poiKind(pr.osm_value, pr.osm_key);
+        const name = pr.name || street || pr.district || pr.city || 'Место';
+        const [lng, lat] = f.geometry.coordinates;
+        return { name, sub: [label, pr.name ? street : '', pr.district || pr.city].filter(Boolean).join(' · '), emoji, lngLat: { lng, lat } };
+      });
+      SX.state = 'ok';
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      SX.state = 'error';
+    }
+    renderSearch();
+  }, 320);
+}
+function renderSearch() {
+  const q = SX.q.trim().toLowerCase();
+  const res = $('#search-res');
+  if (!res) return;
+  let html = '';
+  const own = q ? S.places.filter((p) => p.title.toLowerCase().includes(q)).slice(0, 6) : [];
+  if (own.length) {
+    html += '<div class="sx-title">Наши места</div>';
+    html += own.map((p) => `<button type="button" class="sx-row" data-sx-place="${p.id}"><span class="sx-emo ${p.special ? 'special' : p.kind}">${esc(p.emoji)}</span><span class="sx-text"><b>${esc(p.title)}</b><small>${p.kind === 'were' ? 'Были' : 'Хотим'} · ${esc(kindLabel(p.emoji))}</small></span></button>`).join('');
+  }
+  if (q.length >= 2) {
+    html += '<div class="sx-title">На карте</div>';
+    if (SX.state === 'loading' && !SX.geo.length) html += '<p class="sx-note">Ищу…</p>';
+    else if (SX.state === 'error') html += '<p class="sx-note">Не получилось поискать — проверь интернет</p>';
+    else if (!SX.geo.length) html += '<p class="sx-note">Ничего не нашлось</p>';
+    else html += SX.geo.map((g, i) => `<button type="button" class="sx-row" data-sx-geo="${i}"><span class="sx-emo">${esc(g.emoji)}</span><span class="sx-text"><b>${esc(g.name)}</b>${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span></button>`).join('');
+  }
+  if (!q) html = '<p class="sx-note">Найди кафе, адрес или одно из наших мест. Нажми на найденное — карта покажет, а добавить себе можно в один шаг.</p>';
+  res.innerHTML = html;
+}
+
 /* ───────────── события ───────────── */
 
 function bindUi() {
@@ -1758,6 +1973,7 @@ function bindUi() {
   }, true);
   $$('.bar-item[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#add-btn').onclick = openAddMenu;
+  $('#search-btn').onclick = openSearch;
   $('#sheet-close').onclick = closeSheet;
   $('#scrim').onclick = closeSheet;
   $('#move-cancel').onclick = () => endMove(false);
@@ -1800,6 +2016,7 @@ function bindUi() {
       const i = b.dataset.ph != null ? +b.dataset.ph : placePhotos(p).findIndex((x) => x.path === b.dataset.path);
       return openViewer(p, Math.max(0, i));
     }
+    if ((b = t.closest('[data-poi]'))) return onPoiAct(b.dataset.poi);
     if ((b = t.closest('[data-act]'))) return onCardAction(b.dataset.act, b);
     if ((b = t.closest('[data-heart]'))) return onHeart(Number(b.dataset.heart));
     if ((b = t.closest('[data-add]'))) return b.dataset.add === 'here' ? addHere() : openLinkForm();
