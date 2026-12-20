@@ -778,3 +778,33 @@ body.viewing { overflow: hidden; }
 /* фото над листом: наполовину — скруглённый верх, как у листа; на весь экран — прямые углы */
 .sheet-hero { border-radius: var(--r-xl) var(--r-xl) 0 0; transition: height 280ms var(--ease), border-radius 280ms var(--ease); }
 .sheet.exp .sheet-hero { border-radius: 0; }
+
+/* фильтры на карте: одна кнопка и выпадающий список */
+.filter-btn { gap: 8px; padding: 0 12px 0 12px; }
+.filter-btn .chk { width: 20px; height: 20px; margin: 0; color: currentColor; }
+.filter-btn .chev { width: 20px; height: 20px; margin-right: -4px; transition: transform 200ms var(--ease); }
+.filter-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
+.fm {
+  position: absolute; z-index: 27; left: calc(12px + var(--safe-l)); top: calc(var(--safe-t) + 66px);
+  width: min(300px, calc(100% - 24px - var(--safe-l) - var(--safe-r)));
+  max-height: calc(100dvh - var(--safe-t) - 66px - var(--safe-b) - var(--bar-h) - var(--bar-gap) - 24px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; border-radius: 22px; background: var(--card); border: 1px solid var(--hair); pointer-events: auto;
+  box-shadow: 0 12px 32px rgba(40, 30, 20, 0.16); transform-origin: top left; animation: fm-in 160ms var(--ease);
+}
+@keyframes fm-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.fm-title { font-size: 13px; font-weight: 700; color: var(--on-surface-variant); padding: 8px 12px 4px; }
+.fm-sep { height: 1px; background: var(--hair); margin: 6px 8px; }
+.fm-row {
+  width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 0 12px; border: 0; border-radius: 14px; background: transparent; color: var(--on-surface);
+  font: inherit; font-size: 16px; text-align: left;
+}
+.fm-row:active { background: var(--surface-high); }
+.fm-row.on { font-weight: 700; }
+.fm-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.fm-label .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.fm-label .emo { font-size: 18px; width: 22px; text-align: center; }
+.fm-label .star { width: 20px; height: 20px; color: #d4a017; }
+.fm-mark { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--primary); }
+.fm-mark .chk { width: 22px; height: 22px; }
+@supports (corner-shape: squircle) { .fm { corner-shape: round; } }

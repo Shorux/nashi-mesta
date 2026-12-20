@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220062038';
-import { buildStyle } from './map-style.js?v=20261220062038';
-import { parseLocation } from './links.js?v=20261220062038';
-import { compressImage } from './image.js?v=20261220062038';
+import { createStore, resetDemo } from './data.js?v=20261220063652';
+import { buildStyle } from './map-style.js?v=20261220063652';
+import { parseLocation } from './links.js?v=20261220063652';
+import { compressImage } from './image.js?v=20261220063652';
 
-const APP_V = '20261220062038'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220063652'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -355,6 +355,8 @@ function swallowNextClick() {
 }
 
 function maybeHint() {
+  // уже ставил булавку сам (на этом устройстве или любом другом) — подсказка не нужна
+  if (S.places.some((p) => p.created_by === S.who)) localStorage.setItem('nm.hint', '9');
   const n = Number(localStorage.getItem('nm.hint') || 0);
   const empty = !S.places.length;
   if (empty || n < 3) {
@@ -512,6 +514,8 @@ function renderChips() {
   const inList = S.view === 'list';
   const pool = S.places.filter((p) => (inList ? p.kind === 'were' : f.kind === 'all' || p.kind === f.kind));
   const emojis = KINDS.filter((k) => pool.some((p) => p.emoji === k.e) || f.emoji === k.e);
+  if (!inList) return renderFilterBtn(emojis);
+  closeFilterMenu();
   let html = '';
   if (!inList) {
     html += chip('kind:all', 'Все', f.kind === 'all');
@@ -525,10 +529,64 @@ function renderChips() {
   for (const k of emojis) html += chip('emoji:' + k.e, `<span class="emo">${k.e}</span>${k.t}`, f.emoji === k.e);
   $('#chips').innerHTML = html;
 }
+/* на карте фильтры — одной кнопкой с выпадающим списком */
+const KIND_LABEL = { all: 'Все', were: 'Были', want: 'Хотим' };
+function renderFilterBtn(emojis) {
+  const f = S.filter;
+  const busy = f.kind !== 'all' || f.special || f.emoji;
+  const k = KINDS.find((x) => x.e === f.emoji);
+  let label = KIND_LABEL[f.kind];
+  if (f.special) label += ' · ★';
+  if (k) label += ' · ' + k.e;
+  const open = !!S.filterOpen;
+  $('#chips').innerHTML = `<button class="chip filter-btn${busy ? ' on' : ''}" data-chip="menu" aria-haspopup="true" aria-expanded="${open}" aria-controls="filter-menu">${icon('filter', 'chk')}<span>${esc(label)}</span>${icon('expand', 'chev')}</button>`;
+  if (open) renderFilterMenu(emojis);
+}
+function renderFilterMenu(emojis) {
+  const f = S.filter;
+  let m = $('#filter-menu');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'filter-menu';
+    m.className = 'fm';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-label', 'Фильтры');
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-chip]');
+      if (b) onChip(b.dataset.chip);
+    });
+    $('#chips').after(m);
+  }
+  const row = (key, label, on, radio) => `<button type="button" class="fm-row${on ? ' on' : ''}" data-chip="${esc(key)}" role="${radio ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${on}"><span class="fm-label">${label}</span><span class="fm-mark ${radio ? 'radio' : 'check'}">${on ? icon('check', 'chk') : ''}</span></button>`;
+  let html = '<div class="fm-title">Показать</div>';
+  html += row('kind:all', 'Все места', f.kind === 'all', true);
+  html += row('kind:were', '<span class="dot were"></span>Где были', f.kind === 'were', true);
+  html += row('kind:want', '<span class="dot want"></span>Куда хотим', f.kind === 'want', true);
+  if (f.kind !== 'want') html += '<div class="fm-sep"></div>' + row('special', `${icon('star', 'star')}Только особые`, f.special, false);
+  if (emojis.length) {
+    html += '<div class="fm-sep"></div><div class="fm-title">Вид места</div>';
+    html += row('emoji:', 'Любой', !f.emoji, true);
+    for (const k of emojis) html += row('emoji:' + k.e, `<span class="emo">${k.e}</span>${k.t}`, f.emoji === k.e, true);
+  }
+  m.innerHTML = html;
+  m.hidden = false;
+}
+function toggleFilterMenu(on = !S.filterOpen) {
+  S.filterOpen = on;
+  if (!on) closeFilterMenu();
+  renderChips();
+  syncBack();
+}
+function closeFilterMenu() {
+  S.filterOpen = false;
+  const m = $('#filter-menu');
+  if (m) m.hidden = true;
+}
 const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${on ? icon('check', 'chk') : ''}${label}</button>`;
 
 function onChip(key) {
   if (key === 'pick') return pickPlace();
+  if (key === 'menu') return toggleFilterMenu();
   const f = S.filter;
   if (key.startsWith('kind:')) {
     f.kind = key.slice(5);
@@ -536,7 +594,7 @@ function onChip(key) {
   } else if (key === 'special') f.special = !f.special;
   else if (key.startsWith('emoji:')) {
     const e = key.slice(6);
-    f.emoji = f.emoji === e ? null : e;
+    f.emoji = !e || f.emoji === e ? null : e;
   }
   renderChips();
   renderMarkers();
@@ -555,6 +613,7 @@ function setView(v) {
   $('#list').hidden = v !== 'list';
   $('#me-page').hidden = v !== 'me';
   $('#chips').hidden = v === 'me';
+  if (v !== 'map' && S.filterOpen) closeFilterMenu();
   $('#locate-btn').hidden = v !== 'map';
   $('#pick-btn').hidden = v !== 'map';
   if (v === 'me') {
@@ -656,7 +715,7 @@ function closeSheet() {
    «защитная» запись. «Назад» снимает её — закрываем верхний слой и, если ещё что-то открыто, кладём снова.
    Когда всё закрыли кнопкой, сами убираем запись, чтобы следующий «назад» не пропал впустую. */
 let backPending = false;
-const anyOpen = () => !!(($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
+const anyOpen = () => !!(S.filterOpen || ($('#viewer') && !$('#viewer').hidden) || !$('#dialog').hidden || S.move || S.sheetKind || S.view !== 'map');
 function syncBack() {
   queueMicrotask(() => {
     syncBars();
@@ -670,6 +729,7 @@ function syncBack() {
   });
 }
 function closeTopLayer() {
+  if (S.filterOpen) return toggleFilterMenu(false);
   if ($('#viewer') && !$('#viewer').hidden) return closeViewer();
   if (!$('#dialog').hidden) return $('#dialog-cancel').click();
   if (S.move) return endMove(false);
@@ -1655,6 +1715,9 @@ function bindUi() {
     const b = e.target.closest('[data-chip]');
     if (b) onChip(b.dataset.chip);
   });
+  document.addEventListener('pointerdown', (e) => {
+    if (S.filterOpen && !e.target.closest('#filter-menu, .filter-btn')) toggleFilterMenu(false);
+  }, true);
   $$('.bar-item[data-view]').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   $('#add-btn').onclick = openAddMenu;
   $('#sheet-close').onclick = closeSheet;
