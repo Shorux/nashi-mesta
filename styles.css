@@ -815,6 +815,6 @@ body.viewing { overflow: hidden; }
 .chips .filter-btn::after { content: ''; position: absolute; inset: -4px; }
 .locate.pick-btn { top: calc(var(--safe-t) + 14px); bottom: auto; width: 36px; height: 36px; font-size: 19px; }
 .locate.pick-btn::after { content: ''; position: absolute; inset: -4px; }
-#locate-btn { top: auto; bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 14px); }
+#locate-btn { top: auto; right: calc(12px + var(--safe-r)); bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 14px); }
 .fm { top: calc(var(--safe-t) + 58px); }
 .hint { bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 76px); }
