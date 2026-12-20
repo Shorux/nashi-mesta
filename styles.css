@@ -808,3 +808,13 @@ body.viewing { overflow: hidden; }
 .fm-mark { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--primary); }
 .fm-mark .chk { width: 22px; height: 22px; }
 @supports (corner-shape: squircle) { .fm { corner-shape: round; } }
+
+/* расположение на карте (решение 20.12.2026): сверху в ряд фильтр и кубик, «Где я» — внизу над «+» */
+.chips .filter-btn { height: 36px; padding: 0 8px 0 10px; gap: 6px; font-size: 14.5px; border-radius: 13px; }
+.filter-btn .chk, .filter-btn .chev { width: 18px; height: 18px; }
+.chips .filter-btn::after { content: ''; position: absolute; inset: -4px; }
+.locate.pick-btn { top: calc(var(--safe-t) + 14px); bottom: auto; width: 36px; height: 36px; font-size: 19px; }
+.locate.pick-btn::after { content: ''; position: absolute; inset: -4px; }
+#locate-btn { top: auto; bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 14px); }
+.fm { top: calc(var(--safe-t) + 58px); }
+.hint { bottom: calc(var(--safe-b) + var(--bar-gap) + var(--bar-h) + 76px); }

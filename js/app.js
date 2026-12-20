@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220063652';
-import { buildStyle } from './map-style.js?v=20261220063652';
-import { parseLocation } from './links.js?v=20261220063652';
-import { compressImage } from './image.js?v=20261220063652';
+import { createStore, resetDemo } from './data.js?v=20261220064346';
+import { buildStyle } from './map-style.js?v=20261220064346';
+import { parseLocation } from './links.js?v=20261220064346';
+import { compressImage } from './image.js?v=20261220064346';
 
-const APP_V = '20261220063652'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220064346'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -235,7 +235,25 @@ async function initMap() {
 }
 
 /* Где я: синяя точка на карте. Сама включается, если доступ к месту уже дан; кнопка — показать и следить. */
+// «Где я» — ровно над кнопкой «+», где бы ни стояла панель
+function placeLocate() {
+  const fab = $('#add-btn');
+  const btn = $('#locate-btn');
+  if (!fab || !btn) return;
+  const r = fab.getBoundingClientRect();
+  if (!r.width) return;
+  const host = btn.offsetParent ? btn.offsetParent.getBoundingClientRect() : { right: innerWidth };
+  btn.style.right = Math.round(host.right - r.right + (r.width - btn.offsetWidth) / 2) + 'px';
+}
+addEventListener('resize', placeLocate);
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => placeLocate());
+  document.querySelectorAll('.bar, .bar-pill, .bar-side').forEach((el) => ro.observe(el));
+}
+document.fonts?.ready.then(placeLocate);
+
 function setupLocate(map) {
+  requestAnimationFrame(placeLocate);
   const btn = $('#locate-btn');
   if (!navigator.geolocation) {
     btn.hidden = true;
