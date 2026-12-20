@@ -153,6 +153,9 @@ export async function buildStyle(variant = 'a') {
     },
   });
   style.layers = keep;
+  // Земля шаром (просьба 20.12.2026): виден при отдалении, на масштабе города карта плоская.
+  style.projection = { type: 'globe' };
+  style.sky = { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] };
   // Значков нет — спрайт не нужен; шрифты остаются только для подписей метро.
   delete style.sprite;
   delete style.sources.ne2_shaded;

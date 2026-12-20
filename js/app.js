@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220072021';
-import { buildStyle } from './map-style.js?v=20261220072021';
-import { parseLocation } from './links.js?v=20261220072021';
-import { compressImage } from './image.js?v=20261220072021';
+import { createStore, resetDemo } from './data.js?v=20261220083256';
+import { buildStyle } from './map-style.js?v=20261220083256';
+import { parseLocation } from './links.js?v=20261220083256';
+import { compressImage } from './image.js?v=20261220083256';
 
-const APP_V = '20261220072021'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220083256'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
