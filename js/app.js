@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220071122';
-import { buildStyle } from './map-style.js?v=20261220071122';
-import { parseLocation } from './links.js?v=20261220071122';
-import { compressImage } from './image.js?v=20261220071122';
+import { createStore, resetDemo } from './data.js?v=20261220072021';
+import { buildStyle } from './map-style.js?v=20261220072021';
+import { parseLocation } from './links.js?v=20261220072021';
+import { compressImage } from './image.js?v=20261220072021';
 
-const APP_V = '20261220071122'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261220072021'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -213,7 +213,7 @@ async function initMap() {
     dragRotate: b,
     pitchWithRotate: b,
     attributionControl: false,
-    fadeDuration: 150,
+    fadeDuration: 320, // плавное появление подписей и значков
     renderWorldCopies: false,
   });
   if (!b) {
@@ -222,6 +222,9 @@ async function initMap() {
   }
   S.map = map;
   window.__map = map;
+  map.on('styleimagemissing', (e) => {
+    if (e.id === 'metro-m' && !map.hasImage('metro-m')) map.addImage('metro-m', metroIcon(), { pixelRatio: 3 });
+  });
   setupLongPress(map);
   setupLocate(map);
   let raf = 0;
@@ -237,6 +240,33 @@ async function initMap() {
 }
 
 /* Где я: синяя точка на карте. Сама включается, если доступ к месту уже дан; кнопка — показать и следить. */
+// значок станции метро: синий скруглённый квадрат с белой «M» (рисуем сами — спрайта у стиля нет)
+function metroIcon() {
+  const k = 3;
+  const size = 24 * k;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const r = 7 * k;
+  const grad = g.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#4f8ff0');
+  grad.addColorStop(1, '#2f6fe0');
+  g.beginPath();
+  g.roundRect(k, k, size - 2 * k, size - 2 * k, r);
+  g.fillStyle = '#ffffff';
+  g.fill();
+  g.beginPath();
+  g.roundRect(2.5 * k, 2.5 * k, size - 5 * k, size - 5 * k, r - 1.5 * k);
+  g.fillStyle = grad;
+  g.fill();
+  g.fillStyle = '#ffffff';
+  g.font = `800 ${14 * k}px Manrope, system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('M', size / 2, size / 2 + 0.8 * k);
+  return g.getImageData(0, 0, size, size);
+}
+
 function setupLocate(map) {
   const btn = $('#locate-btn');
   if (!navigator.geolocation) {

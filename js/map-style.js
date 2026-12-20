@@ -124,31 +124,33 @@ export async function buildStyle(variant = 'a') {
     }
     keep.push(layer);
   }
-  // Для ориентира — только станции метро (просьба 19.12.2026): синий кружок «M» и название.
+  // Для ориентира — только станции метро (просьба 19.12.2026). Вид 20.12.2026: синий скруглённый квадрат «M»,
+  // название под ним; проявляются плавно при приближении. Значок «metro-m» рисует app.js (metroIcon).
   const metro = ['all', ['==', ['get', 'class'], 'railway'], ['==', ['get', 'subclass'], 'subway']];
   const name = ['coalesce', ['get', 'name:ru'], ['get', 'name'], ['get', 'name_int']];
   keep.push({
-    id: 'metro-dot', type: 'circle', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 11, filter: metro,
-    paint: {
-      'circle-color': '#1f6fc5',
-      'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 3, 13, 6, 16, 9],
-      'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2],
-    },
-  });
-  keep.push({
-    id: 'metro-m', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13, filter: metro,
-    layout: { 'text-field': 'M', 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13, 8, 16, 11], 'text-allow-overlap': true, 'text-ignore-placement': true },
-    paint: { 'text-color': '#ffffff' },
-  });
-  keep.push({
-    id: 'metro-name', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13, filter: metro,
+    id: 'metro', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 11, filter: metro,
     layout: {
-      'text-field': name, 'text-font': ['Noto Sans Regular'], 'text-size': 12,
-      'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 0.9, 'text-justify': 'auto',
-      'text-max-width': 8, 'text-padding': 4,
+      'icon-image': 'metro-m',
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 13, 0.92, 16, 1.1],
+      'icon-padding': 2,
+      'text-field': name,
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 15, 13.5],
+      'text-anchor': 'top',
+      'text-offset': [0, 0.95],
+      'text-max-width': 8,
+      'text-padding': 3,
+      'text-optional': true,
     },
-    paint: { 'text-color': '#1f5fa8', 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.4 },
+    paint: {
+      'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 11.7, 1],
+      'text-opacity': ['interpolate', ['linear'], ['zoom'], 11.9, 0, 12.6, 1],
+      'text-color': '#2a62c9',
+      'text-halo-color': 'rgba(255,255,255,0.95)',
+      'text-halo-width': 1.6,
+      'text-halo-blur': 0.4,
+    },
   });
   style.layers = keep;
   // Значков нет — спрайт не нужен; шрифты остаются только для подписей метро.
