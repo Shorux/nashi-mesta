@@ -8,7 +8,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.GeolocationPermissions
+import android.webkit.WebResourceError
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -103,11 +106,21 @@ class MainActivity : ComponentActivity() {
                 return true
             }
 
+            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                Log.w("NMWeb", "ошибка загрузки ${req.url}: ${err.errorCode} ${err.description}")
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                Log.i("NMWeb", "страница загружена $url")
                 view.evaluateJavascript("window.dispatchEvent(new Event('nm-insets'))", null)
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                Log.i("NMWeb", "${m.messageLevel()} ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                return true
+            }
+
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
                 val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION)
                 val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION)
