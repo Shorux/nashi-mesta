@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221185434';
-import { buildStyle } from './map-style.js?v=20261221185434';
-import { parseLocation } from './links.js?v=20261221185434';
-import { compressImage } from './image.js?v=20261221185434';
+import { createStore, resetDemo } from './data.js?v=20261221191159';
+import { buildStyle } from './map-style.js?v=20261221191159';
+import { parseLocation } from './links.js?v=20261221191159';
+import { compressImage } from './image.js?v=20261221191159';
 
-const APP_V = '20261221185434'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221191159'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -292,6 +292,7 @@ async function initMap() {
   map.on('styleimagemissing', (e) => {
     if (e.id === 'metro-m' && !map.hasImage('metro-m')) map.addImage('metro-m', metroIcon(), { pixelRatio: 3 });
   });
+  fixTapDragZoom(map);
   setupLongPress(map);
   setupLocate(map);
   let raf = 0;
@@ -303,7 +304,10 @@ async function initMap() {
     if (S.move) return;
     const f = !S.saving && poiAt(e.point);
     if (f) return openPoi(f);
-    if (S.sheetKind === 'card' || S.sheetKind === 'add-menu' || S.sheetKind === 'poi') closeSheet();
+    if (S.sheetKind === 'card' || S.sheetKind === 'add-menu' || S.sheetKind === 'poi') {
+      closeSheet();
+      map.touchZoomRotate?._tapDragZoom?.reset?.(); // касание ушло на закрытие, в жест зума его не считаем
+    }
   });
   await new Promise((r) => (map.loaded() ? r() : map.once('load', r)));
 }
@@ -385,6 +389,19 @@ function setupLocate(map) {
 }
 
 /* Долгое нажатие ~0.5 с: кольцо-отсчёт, вибрация; отменяется движением и вторым пальцем. */
+/* Зум «тап и тап с протяжкой». MapLibre 5.24 помнит любое прошлое касание карты (хоть то, что закрыло карточку),
+   и первое касание нового жеста уходит у неё только на сброс. Отдаём ей это касание ещё раз — уже как первое. */
+function fixTapDragZoom(map) {
+  const h = map.touchZoomRotate?._tapDragZoom;
+  if (!h?.touchstart) return;
+  const start = h.touchstart;
+  h.touchstart = function (...a) {
+    const stale = !!this._tapTime;
+    const r = start.apply(this, a);
+    return stale && !this._tapTime ? start.apply(this, a) : r;
+  };
+}
+
 function setupLongPress(map) {
   const el = map.getCanvasContainer();
   const ring = $('#ring');
