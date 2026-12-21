@@ -10,7 +10,7 @@
     (function () {
       var t = null;
       try { t = localStorage.getItem('nm.theme'); } catch (e) {}
-      if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      if (t !== 'light' && t !== 'dark') t = (window.NMApp && NMApp.dark ? NMApp.dark() : matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
       document.documentElement.dataset.theme = t;
       document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#100e0d' : '#ece8e0';
     })();
@@ -29,8 +29,8 @@
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap&subset=cyrillic" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="tokens.css?v=20261221124441" rel="stylesheet">
-  <link href="styles.css?v=20261221124441" rel="stylesheet">
+  <link href="tokens.css?v=20261221185041" rel="stylesheet">
+  <link href="styles.css?v=20261221185041" rel="stylesheet">
 </head>
 <body>
   <!-- Вход -->
@@ -110,7 +110,7 @@
     </div>
     <nav class="bar" aria-label="Навигация">
       <div class="bar-side">
-      <div class="bar-pill">
+      <div class="bar-pill" data-on="0">
         <button class="bar-item active" data-view="map" aria-pressed="true" aria-label="Карта">
           <svg class="ic"><use href="#i-map"/></svg><span class="bar-label">Карта</span>
         </button>
@@ -191,6 +191,6 @@
   </svg>
 
   <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <script type="module" src="js/app.js?v=20261221124441"></script>
+  <script type="module" src="js/app.js?v=20261221185041"></script>
 </body>
 </html>

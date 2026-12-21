@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private val path = "/nashi-mesta"
 
     @Volatile private var insetsJson = "{\"t\":0,\"b\":0,\"l\":0,\"r\":0}"
+    @Volatile private var night = false
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var geoCallback: GeolocationPermissions.Callback? = null
     private var geoOrigin: String? = null
@@ -71,6 +73,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
+        night = isNight()
         web = WebView(this)
         web.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))
         setContentView(web)
@@ -167,6 +170,17 @@ class MainActivity : ComponentActivity() {
         intent.data?.takeIf { it.host == host }?.let { web.loadUrl(it.toString()) }
     }
 
+    private fun isNight(c: Configuration = resources.configuration) =
+        c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    // тема телефона сменилась на ходу: WebView сам этого не замечает, говорим сайту
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        night = isNight(newConfig)
+        web.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))
+        web.evaluateJavascript("window.dispatchEvent(new Event('nm-theme'))", null)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
@@ -182,6 +196,10 @@ class MainActivity : ComponentActivity() {
     inner class Bridge {
         @JavascriptInterface
         fun insets(): String = insetsJson
+
+        /** тёмная ли тема у телефона */
+        @JavascriptInterface
+        fun dark(): Boolean = night
 
         @JavascriptInterface
         fun open(url: String) {

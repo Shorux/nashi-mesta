@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221124441';
-import { buildStyle } from './map-style.js?v=20261221124441';
-import { parseLocation } from './links.js?v=20261221124441';
-import { compressImage } from './image.js?v=20261221124441';
+import { createStore, resetDemo } from './data.js?v=20261221185041';
+import { buildStyle } from './map-style.js?v=20261221185041';
+import { parseLocation } from './links.js?v=20261221185041';
+import { compressImage } from './image.js?v=20261221185041';
 
-const APP_V = '20261221124441'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221185041'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -36,6 +36,8 @@ function syncBars() {
 
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
 const themePref = () => { const t = localStorage.getItem('nm.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+// в приложении тему телефона говорит оно само: WebView узнаёт её только при запуске
+const sysDark = () => (window.NMApp?.dark ? window.NMApp.dark() : darkMq.matches);
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 
 /* ───────────── константы и состояние ───────────── */
@@ -62,6 +64,7 @@ const params = new URLSearchParams(location.search);
 const store = createStore();
 const S = {
   places: [],
+  loaded: false, // места хоть раз загрузились
   who: localStorage.getItem('nm.who'),
   view: 'map',
   filter: { kind: 'all', emoji: null, special: false },
@@ -114,6 +117,63 @@ function vibrate(ms) {
   } catch {
     /* iOS не умеет */
   }
+}
+
+/* ───────────── движение (скилл /stil, «Движение страниц») ─────────────
+   Состояние меняется сразу (hidden), а уходящий слой доигрывает с пометкой data-leaving: нажатий он уже не ловит. */
+
+const EASE = 'cubic-bezier(.2, 0, 0, 1)';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const GROW = 380;
+const SHRINK = 300;
+
+function leave(el, frames, ms, done = () => {}) {
+  el.getAnimations().forEach((a) => a.cancel());
+  el.hidden = true;
+  if (calm.matches || !el.animate) return done();
+  el.dataset.leaving = '1';
+  const a = el.animate(frames, { duration: ms, easing: EASE, fill: 'forwards' });
+  let over = false;
+  const end = () => {
+    if (over) return;
+    over = true;
+    delete el.dataset.leaving;
+    a.cancel();
+    if (el.hidden) done(); // за это время могли открыть снова
+  };
+  a.onfinish = a.oncancel = end;
+}
+// открыть слой, даже если он ещё уходит
+function enter(el, frames, ms) {
+  el.getAnimations().forEach((a) => a.cancel());
+  delete el.dataset.leaving;
+  el.hidden = false;
+  if (typeof frames === 'function') frames = frames(); // размеры слоя известны только когда он виден
+  if (!calm.matches && el.animate) el.animate(frames, { duration: ms, easing: EASE });
+}
+const FADE_IN = [{ opacity: 0 }, { opacity: 1 }];
+const FADE_OUT = [{ opacity: 1 }, { opacity: 0 }];
+// окно страницы, обрезанное до места, из которого она растёт
+function clipTo(r, el, round) {
+  const b = el.getBoundingClientRect();
+  const c = (v) => Math.max(0, v).toFixed(1) + 'px';
+  return `inset(${c(r.top - b.top)} ${c(b.right - r.right)} ${c(b.bottom - r.bottom)} ${c(r.left - b.left)} round ${round}px)`;
+}
+const FULL = 'inset(0px 0px 0px 0px round 0px)';
+const seen = (r) => r && r.width > 8 && r.height > 8 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+const humanErr = () => (navigator.onLine ? 'Не получилось. Попробуй ещё раз' : 'Нет интернета');
+// «Загружаю…» — только если ждать дольше 0,4 с, раньше это мигание
+function later(el, html) {
+  const t = setTimeout(() => el && el.isConnected && !el.innerHTML && (el.innerHTML = html), 400);
+  return () => clearTimeout(t);
+}
+// фото проявляется, когда загрузилось, а не выскакивает
+function showImg(img, url) {
+  if (!url) return;
+  img.classList.add('ph-in');
+  img.onload = () => img.classList.remove('ph-in');
+  img.src = url;
+  if (img.complete && img.naturalWidth) img.classList.remove('ph-in');
 }
 
 /* ───────────── вход ───────────── */
@@ -185,8 +245,10 @@ async function startApp() {
   $('#app').hidden = false;
   updateMe();
   bindUi();
+  const data = reload(); // список не ждёт карту
   await initMap();
-  await reload();
+  await data;
+  renderMarkers();
   maybeHint();
   setTimeout(() => { if (!anyOpen()) memoryOfDay(); }, 1500); // не поверх открытого фильтра, поиска или листа
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -411,6 +473,7 @@ addEventListener('online', () => reload.fails && reload());
 async function reload() {
   try {
     S.places = await store.listPlaces();
+    S.loaded = true;
     reload.fails = 0;
   } catch (e) {
     // плохая сеть: говорим один раз и тихо пробуем снова, пока не загрузится
@@ -589,6 +652,7 @@ function renderFilterBtn(emojis) {
 function renderFilterMenu(emojis) {
   const f = S.filter;
   let m = $('#filter-menu');
+  const fresh = !m;
   if (!m) {
     m = document.createElement('div');
     m.id = 'filter-menu';
@@ -618,7 +682,7 @@ function renderFilterMenu(emojis) {
   html += row('layer:labels', '<span class="emo">🔤</span>Названия улиц и районов', L.labels, false);
   html += row('layer:metro', '<span class="emo">Ⓜ️</span>Метро', L.metro, false);
   m.innerHTML = html;
-  m.hidden = false;
+  if (fresh || m.hidden) enter(m, [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], 220);
 }
 function toggleFilterMenu(on = !S.filterOpen) {
   S.filterOpen = on;
@@ -629,7 +693,7 @@ function toggleFilterMenu(on = !S.filterOpen) {
 function closeFilterMenu() {
   S.filterOpen = false;
   const m = $('#filter-menu');
-  if (m) m.hidden = true;
+  if (m && !m.hidden) leave(m, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], 160);
 }
 const chip = (key, label, on) => `<button class="chip${on ? ' on' : ''}" data-chip="${esc(key)}" aria-pressed="${on}">${on ? icon('check', 'chk') : ''}${label}</button>`;
 
@@ -656,15 +720,16 @@ function onChip(key) {
 
 /* ───────────── список ───────────── */
 
-function setView(v) {
+const TABS = ['map', 'list', 'me'];
+function setView(v, card = false) {
+  const was = S.view;
   S.view = v;
+  $('.bar-pill').dataset.on = TABS.indexOf(v);
   $$('.bar-item[data-view]').forEach((b) => {
     const on = b.dataset.view === v;
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on);
   });
-  $('#list').hidden = v !== 'list';
-  $('#me-page').hidden = v !== 'me';
   $('#chips').hidden = v === 'me';
   if (v !== 'map' && S.filterOpen) closeFilterMenu();
   $('#locate-btn').hidden = v !== 'map';
@@ -682,20 +747,43 @@ function setView(v) {
     closeSheet();
     renderList();
   }
+  if (was !== v) slideTabs(was, v, card);
   renderChips();
   syncBack();
+}
+// соседние вкладки едут вбок вместе с отметкой на полосе; к карточке места страница просто гаснет
+function slideTabs(from, to, card) {
+  const dir = TABS.indexOf(to) > TABS.indexOf(from) ? 1 : -1;
+  const page = { list: $('#list'), me: $('#me-page') };
+  const off = (d) => `translateX(${d * 100}%)`;
+  if (page[from]) leave(page[from], card ? FADE_OUT : [{ transform: 'none' }, { transform: off(-dir) }], card ? 180 : 260);
+  if (page[to]) enter(page[to], [{ transform: off(dir) }, { transform: 'none' }], 260);
 }
 
 async function renderList() {
   const items = S.places
     .filter((p) => passes(p, true))
     .sort((a, b) => (lastVisit(b)?.visited_on || '').localeCompare(lastVisit(a)?.visited_on || ''));
-  $('#list-count').textContent = plural(items.length, 'место', 'места', 'мест');
+  $('#list-count').textContent = !S.loaded ? '' : plural(items.length, 'место', 'места', 'мест');
+  const box = $('#list-items');
+  clearTimeout(renderList.t);
+  if (!S.loaded) {
+    const bad = reload.fails > 0;
+    const html = bad
+      ? `<div class="empty"><span class="empty-ic">${icon('history')}</span><b>${navigator.onLine ? 'Места не загрузились' : 'Нет интернета'}</b><button type="button" class="btn tonal" data-empty="retry">Повторить</button></div>`
+      : `<div class="skel" role="status" aria-label="Загружаю места">${'<div class="row"><span class="row-thumb"></span><span class="row-main"><i></i><i></i></span></div>'.repeat(5)}</div>`;
+    if (bad) box.innerHTML = html;
+    else {
+      box.innerHTML = '';
+      renderList.t = setTimeout(() => !S.loaded && (box.innerHTML = html), 400);
+    }
+    return;
+  }
   if (!items.length) {
     const any = S.places.some((p) => p.kind === 'were');
-    $('#list-items').innerHTML = any
-      ? '<div class="empty"><b>Ничего не нашлось</b>Сними фильтр, и места вернутся</div>'
-      : '<div class="empty"><b>Пока пусто</b>Зажми точку на карте, чтобы поставить первую булавку</div>';
+    box.innerHTML = any
+      ? `<div class="empty"><span class="empty-ic">${icon('filter')}</span><b>Таких мест нет</b><button type="button" class="btn tonal" data-empty="all">Показать все</button></div>`
+      : `<div class="empty"><span class="empty-ic">${icon('map')}</span><b>Здесь будут наши места</b><button type="button" class="btn tonal" data-empty="add">Добавить место</button></div>`;
     return;
   }
   $('#list-items').innerHTML = items
@@ -709,18 +797,27 @@ async function renderList() {
           <span class="row-meta">${plural(p.visits.length, 'визит', 'визита', 'визитов')}${v ? ' · ' + fmtDate(v.visited_on, true) : ''}</span>
         </span>
         <span class="row-side">
+          ${p.special ? `<span class="row-star" role="img" aria-label="Особый момент">${icon('star')}</span>` : ''}
           ${avg ? `<span class="mini-hearts">${icon('heart')}${avg}</span>` : ''}
-          ${p.special ? `<span class="tag gold">${icon('star')}Особое</span>` : ''}
         </span>
       </button>`;
     })
     .join('');
+  // все сразу, а не по очереди; фото ложится поверх значка, когда загрузилось
   for (const el of $$('.row-thumb[data-photo]')) {
     const path = el.dataset.photo;
     if (!path) continue;
-    const emo = el.textContent;
-    const url = await store.getPhotoUrl(path).catch(() => '');
-    if (url) el.innerHTML = `<img src="${esc(url)}" alt=""><span class="emo-badge">${esc(emo)}</span>`;
+    store.getPhotoUrl(path).then((url) => {
+      if (!url || !el.isConnected) return;
+      const img = new Image();
+      img.alt = '';
+      const badge = document.createElement('span');
+      badge.className = 'emo-badge';
+      badge.textContent = el.textContent;
+      el.append(img);
+      showImg(img, url);
+      img.addEventListener('load', () => el.append(badge), { once: true });
+    }).catch(() => {});
   }
 }
 
@@ -743,7 +840,8 @@ function openSheet(kind, html, foot = '', { modal = false } = {}) {
   body.scrollTop = 0;
   $('#sheet-foot').innerHTML = foot;
   $('#sheet-foot').hidden = !foot;
-  $('#scrim').hidden = !modal;
+  if (modal && $('#scrim').hidden) enter($('#scrim'), FADE_IN, 220);
+  else if (!modal && !$('#scrim').hidden) leave($('#scrim'), FADE_OUT, 200);
   $('#hint').hidden = true;
   const sheet = $('#sheet');
   sheet.classList.toggle('card', kind === 'card');
@@ -766,7 +864,8 @@ function closeSheet() {
     S.poiMarker.remove();
     S.poiMarker = null;
   }
-  $('#scrim').hidden = true;
+  if (!$('#scrim').hidden) leave($('#scrim'), [{ opacity: getComputedStyle($('#scrim')).opacity }, { opacity: 0 }], 200);
+  $('#scrim').style.opacity = '';
   if (was && S.draft && !S.move) dropDraft();
   if (S.selected) selectPin(null);
   revokeFormUrls();
@@ -833,7 +932,7 @@ function setHero(p, photos) {
   const imgs = $$('#hero-strip img');
   photos.forEach(async (ph, i) => {
     const url = await store.getPhotoUrl(ph.path).catch(() => '');
-    if (imgs[i] && imgs[i].isConnected) imgs[i].src = url;
+    if (imgs[i] && imgs[i].isConnected) showImg(imgs[i], url);
   });
   const strip = $('#hero-strip');
   strip.addEventListener('scroll', () => {
@@ -879,6 +978,7 @@ function setCardExp(on) {
 }
 const desktopSheet = () => matchMedia('(min-width: 720px)').matches;
 function setSheetY(y) {
+  if (S.sheetKind !== 'card') $('#scrim').style.opacity = 1 - Math.min(1, y / $('#sheet').offsetHeight); // фон светлеет вместе с листом
   $('#sheet').style.transform = desktopSheet() ? `translate(-50%, ${y}px)` : `translateY(${y}px)`;
 }
 
@@ -945,8 +1045,8 @@ function setupCardGestures() {
     const b = e.target.closest('[data-ph], [data-grid]');
     const p = placeById(sheet.dataset.place);
     if (!b || !p) return;
-    if (b.dataset.grid) return openViewer(p, 0, true);
-    openViewer(p, +b.dataset.ph);
+    if (b.dataset.grid) return openViewer(p, 0, true, b);
+    openViewer(p, +b.dataset.ph, false, b);
   });
   window.addEventListener('resize', () => {
     if (S.sheetKind === 'card') cardLayout(C.exp);
@@ -981,7 +1081,7 @@ function setupSheetSwipe() {
     }
     e.preventDefault();
     dy = Math.max(0, ddy);
-    sheet.style.transform = `translateY(${dy}px)`;
+    setSheetY(dy);
   }, { passive: false });
   const end = () => {
     if (y0 == null && !dragging) return;
@@ -991,6 +1091,7 @@ function setupSheetSwipe() {
     sheet.classList.remove('dragging');
     sheet.style.transform = '';
     if (dy > 90) closeSheet();
+    else $('#scrim').style.opacity = '';
   };
   body.addEventListener('touchend', end);
   body.addEventListener('touchcancel', end);
@@ -1024,6 +1125,7 @@ function setupSheetDrag() {
     sheet.style.transform = '';
     if (S.sheetKind === 'card' && !moved && C.canExp) return setCardExp(!C.exp); // щелчок по ручке
     if (dy > 90) closeSheet();
+    else $('#scrim').style.opacity = '';
   };
   grip.addEventListener('pointerup', end);
   grip.addEventListener('pointercancel', end);
@@ -1036,7 +1138,8 @@ async function openCard(id, { pick = false } = {}) {
   if (!p || S.saving) return;
   if (S.draft) dropDraft();
   selectPin(id);
-  setView('map');
+  if (S.view !== 'map') setView('map', true);
+  else renderChips();
   const v = lastVisit(p);
   const were = p.kind === 'were';
   const photos = were ? placePhotos(p) : [];
@@ -1082,7 +1185,7 @@ async function openCard(id, { pick = false } = {}) {
   flyToPlace(p, { cover: C.cover });
 
   // фото визитов подгружаем после открытия
-  for (const img of $$('.thumbs img[data-path]')) img.src = await store.getPhotoUrl(img.dataset.path);
+  for (const img of $$('.thumbs img[data-path]')) store.getPhotoUrl(img.dataset.path).then((u) => showImg(img, u)).catch(() => {});
 }
 
 /* ───────────── все фото места: сетка и листание на весь экран ───────────── */
@@ -1117,12 +1220,12 @@ function viewerEl() {
   return el;
 }
 let V = null;
-function openViewer(p, i = 0, grid = false) {
+function openViewer(p, i = 0, grid = false, from = null) {
   const photos = placePhotos(p);
   if (!photos.length) return;
-  V = { p, photos, urls: [] };
+  V = { p, photos, urls: [], from };
+  if (from?.tagName === 'IMG' && from.src) V.urls[i] = from.src; // миниатюра уже загружена: растём сразу с ней
   const el = viewerEl();
-  el.hidden = false;
   document.body.classList.add('viewing');
   syncBack();
   const cur = V;
@@ -1132,16 +1235,76 @@ function openViewer(p, i = 0, grid = false) {
     V.urls[k] = url;
     for (const img of $$(`#viewer img[data-k="${k}"]`)) img.src = V.urls[k];
   });
+  el.getAnimations().forEach((a) => a.cancel());
+  delete el.dataset.leaving;
+  el.hidden = false;
   if (grid) showGrid();
   else showStrip(i);
+  growViewer(el, from, i);
+}
+// фото вырастает из миниатюры и уходит туда же; темнеет фон, слова проявляются следом
+function fitRect(img) {
+  const b = img.getBoundingClientRect();
+  return b.width && img.naturalWidth ? b : null;
+}
+function flight(img, r) {
+  const b = fitRect(img);
+  if (!b) return null;
+  const k = Math.max(r.width / b.width, r.height / b.height);
+  const x = r.left + r.width / 2 - (b.left + b.width / 2);
+  const y = r.top + r.height / 2 - (b.top + b.height / 2);
+  const cx = Math.max(0, (b.width - r.width / k) / 2);
+  const cy = Math.max(0, (b.height - r.height / k) / 2);
+  return { transform: `translate(${x}px, ${y}px) scale(${k})`, clipPath: `inset(${cy}px ${cx}px round ${14 / k}px)` };
+}
+const REST = { transform: 'none', clipPath: 'inset(0px 0px round 0px)' };
+async function growViewer(el, from, i) {
+  if (calm.matches) return;
+  const r = from?.getBoundingClientRect();
+  if (!seen(r)) return el.animate(FADE_IN, { duration: 220, easing: EASE });
+  if (el.classList.contains('grid-mode')) {
+    el.animate([{ clipPath: clipTo(r, el, 16) }, { clipPath: FULL }], { duration: GROW, easing: EASE });
+    return;
+  }
+  const img = $(`#viewer img[data-k="${i}"]`);
+  el.animate([{ backgroundColor: 'rgba(17, 17, 17, 0)' }, { backgroundColor: 'rgb(17, 17, 17)' }], { duration: GROW, easing: EASE });
+  $('.v-top', el)?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], { duration: GROW });
+  if (img && !fitRect(img)) {
+    img.style.visibility = 'hidden';
+    await Promise.race([img.decode().catch(() => {}), new Promise((ok) => setTimeout(ok, 150))]);
+    img.style.visibility = '';
+  }
+  const f = img?.isConnected && flight(img, r);
+  if (f) img.animate([f, REST], { duration: GROW, easing: EASE });
+  else img?.animate(FADE_IN, { duration: 220 });
 }
 function closeViewer() {
   const el = $('#viewer');
-  if (!el) return;
-  el.hidden = true;
-  el.innerHTML = '';
-  document.body.classList.remove('viewing');
+  if (!el || el.hidden) return;
+  const { from } = V || {};
+  const strip = $('#v-strip');
+  const i = strip ? Math.round(strip.scrollLeft / strip.clientWidth) : -1;
   V = null;
+  const done = () => { if (!V) el.innerHTML = ''; };
+  // миниатюра этого же фото, если она видна в карточке
+  let back = from?.isConnected ? from : null;
+  if (i >= 0 && from) {
+    const hero = from.closest('#hero-strip');
+    if (hero) {
+      hero.scrollTo({ left: i * hero.clientWidth, behavior: 'instant' });
+      back = hero.children[i];
+    } else if (from.dataset.path) back = [...document.querySelectorAll('.thumbs img[data-path]')].find((x) => x.dataset.path === from.dataset.path && +from.dataset.k0 === i) || null;
+  }
+  const r = back?.getBoundingClientRect();
+  const img = i >= 0 && $(`#viewer img[data-k="${i}"]`);
+  const f = img && seen(r) && !calm.matches && flight(img, r);
+  if (f) {
+    $('.v-top', el)?.animate(FADE_OUT, { duration: 120, fill: 'forwards' });
+    img.animate([REST, f], { duration: SHRINK, easing: EASE, fill: 'forwards' });
+    leave(el, [{ backgroundColor: 'rgb(17, 17, 17)' }, { backgroundColor: 'rgba(17, 17, 17, 0)' }], SHRINK, done);
+  } else if (i < 0 && seen(r)) leave(el, [{ clipPath: FULL }, { clipPath: clipTo(r, el, 16) }], SHRINK, done);
+  else leave(el, FADE_OUT, 180, done);
+  document.body.classList.remove('viewing');
   syncBack();
 }
 const vTop = (mid, right = '') => `<div class="v-top"><button type="button" class="v-btn" data-vclose="1" aria-label="Закрыть">${icon('close')}</button>
@@ -1257,7 +1420,7 @@ async function onHeart(n) {
   try {
     await store.setRating(p.id, S.who, next);
   } catch (e) {
-    toast('Не сохранилось: ' + e.message);
+    toast(navigator.onLine ? 'Не сохранилось. Попробуй ещё раз' : 'Не сохранилось: нет интернета');
   }
   if (S.view === 'list') renderList();
 }
@@ -1737,7 +1900,7 @@ function openMe() {
 
 /* Тема: выбор хранится на телефоне; «Авто» идёт за системой. Карта перекрашивается на месте. */
 async function applyTheme() {
-  const t = themePref() === 'auto' ? (darkMq.matches ? 'dark' : 'light') : themePref();
+  const t = themePref() === 'auto' ? (sysDark() ? 'dark' : 'light') : themePref();
   if (document.documentElement.dataset.theme === t) return;
   document.documentElement.dataset.theme = t;
   $('meta[name=theme-color]').content = t === 'dark' ? '#100e0d' : '#ece8e0';
@@ -1750,6 +1913,8 @@ async function applyTheme() {
   }
 }
 darkMq.addEventListener('change', applyTheme);
+addEventListener('nm-theme', applyTheme); // приложение: телефон сменил тему
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && applyTheme());
 
 async function onMe(act) {
   if (act === 'swap') {
@@ -1778,10 +1943,10 @@ function confirmDialog(title, text) {
   return new Promise((resolve) => {
     $('#dialog-title').textContent = title;
     $('#dialog-text').textContent = text;
-    $('#dialog').hidden = false;
+    enter($('#dialog'), FADE_IN, 220);
     syncBack();
     const done = (v) => {
-      $('#dialog').hidden = true;
+      if (!$('#dialog').hidden) leave($('#dialog'), FADE_OUT, 160);
       syncBack();
       resolve(v);
     };
@@ -1919,7 +2084,8 @@ function openSearch() {
       }
     });
   }
-  el.hidden = false;
+  const r = $('#search-btn').getBoundingClientRect();
+  enter(el, () => (seen(r) ? [{ clipPath: clipTo(r, el, 18) }, { clipPath: FULL }] : FADE_IN), seen(r) ? GROW : 220);
   S.searchOpen = true;
   loadPlaceIndex();
   closeSheet();
@@ -1931,7 +2097,10 @@ function openSearch() {
 function closeSearch() {
   S.searchOpen = false;
   const el = $('#search');
-  if (el) el.hidden = true;
+  if (el && !el.hidden) {
+    const r = $('#search-btn').getBoundingClientRect();
+    leave(el, seen(r) ? [{ clipPath: FULL }, { clipPath: clipTo(r, el, 18) }] : FADE_OUT, seen(r) ? SHRINK : 180);
+  }
   $('#search-input')?.blur();
   syncBack();
 }
@@ -2072,7 +2241,20 @@ function bindUi() {
     await reload();
   };
   $('#list-items').addEventListener('click', (e) => {
-    const row = e.target.closest('.row');
+    const act = e.target.closest('[data-empty]')?.dataset.empty;
+    if (act === 'retry') {
+      reload.fails = 0;
+      reload();
+      return renderList();
+    }
+    if (act === 'add') return openAddMenu();
+    if (act === 'all') {
+      S.filter = { kind: S.filter.kind, emoji: null, special: false };
+      renderMarkers();
+      renderChips();
+      return renderList();
+    }
+    const row = e.target.closest('.row[data-id]');
     if (row) openCard(row.dataset.id);
   });
   $('#file-input').addEventListener('change', (e) => {
@@ -2106,9 +2288,10 @@ function bindUi() {
     if ((b = t.closest('[data-ph], [data-grid], .thumbs img[data-path]'))) {
       const p = placeById($('#sheet').dataset.place);
       if (!p) return;
-      if (b.dataset.grid) return openViewer(p, 0, true);
+      if (b.dataset.grid) return openViewer(p, 0, true, b);
       const i = b.dataset.ph != null ? +b.dataset.ph : placePhotos(p).findIndex((x) => x.path === b.dataset.path);
-      return openViewer(p, Math.max(0, i));
+      b.dataset.k0 = Math.max(0, i);
+      return openViewer(p, Math.max(0, i), false, b);
     }
     if ((b = t.closest('[data-poi]'))) return onPoiAct(b.dataset.poi);
     if ((b = t.closest('[data-act]'))) return onCardAction(b.dataset.act, b);
@@ -2239,17 +2422,20 @@ function placeName(h) {
   return t ? t + ' · ' : '';
 }
 async function openHistory() {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История изменений</h2><p class="note">Последние 100 изменений по всем местам</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История изменений</h2><p class="note">Последние 100 изменений по всем местам</p><div id="hist-list"></div>`);
+  const stop = later($('#hist-list'), '<p class="note">Загружаю…</p>');
   try {
     const rows = await store.listHistory();
     for (const r of rows) if (r.entity === 'place' && (r.data || r.old)?.title) histTitles.set(r.place_id, (r.data || r.old).title);
     $('#hist-list').innerHTML = rows.length ? `<div class="hist">${rows.map(historyLine).join('')}</div>` : '<p class="note">Пока изменений нет</p>';
-  } catch (e) {
-    $('#hist-list').innerHTML = `<p class="note">Не загрузилось: ${esc(e.message)}</p>`;
+  } catch {
+    if ($('#hist-list')) $('#hist-list').innerHTML = `<p class="note">${humanErr()}</p>`;
   }
+  stop();
 }
 async function openTrash() {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note">Удалённое хранится 30 дней</p><div id="trash-list"></div>`);
+  const stop = later($('#trash-list'), '<p class="note">Загружаю…</p>');
   const draw = async () => {
     const rows = await store.listTrash();
     $('#trash-list').innerHTML = rows.length
@@ -2261,7 +2447,8 @@ async function openTrash() {
         }).join('')}</div>`
       : '<p class="note">Корзина пуста</p>';
   };
-  try { await draw(); } catch (e) { $('#trash-list').innerHTML = `<p class="note">Не загрузилось: ${esc(e.message)}</p>`; return; }
+  try { await draw(); } catch { if ($('#trash-list')) $('#trash-list').innerHTML = `<p class="note">${humanErr()}</p>`; return; } finally { stop(); }
+  if (!$('#trash-list')) return;
   $('#trash-list').onclick = async (e) => {
     const b = e.target.closest('[data-restore]');
     if (!b) return;
@@ -2273,7 +2460,7 @@ async function openTrash() {
       await draw();
     } catch (err) {
       b.disabled = false;
-      toast('Не получилось: ' + err.message);
+      toast(humanErr());
     }
   };
 }
@@ -2346,5 +2533,5 @@ function memoryOfDay() {
       <button class="btn filled wide" data-open="${p.id}" style="margin-top:16px">Открыть место</button>
     </div>`;
   openSheet('otd', html);
-  if (ph) store.getPhotoUrl(ph.path).then((u) => { const img = $('#otd-img'); if (img) img.src = u; }).catch(() => {});
+  if (ph) store.getPhotoUrl(ph.path).then((u) => { const img = $('#otd-img'); if (img) showImg(img, u); }).catch(() => {});
 }
