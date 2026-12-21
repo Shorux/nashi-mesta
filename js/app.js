@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221191159';
-import { buildStyle } from './map-style.js?v=20261221191159';
-import { parseLocation } from './links.js?v=20261221191159';
-import { compressImage } from './image.js?v=20261221191159';
+import { createStore, resetDemo } from './data.js?v=20261221193530';
+import { buildStyle } from './map-style.js?v=20261221193530';
+import { parseLocation } from './links.js?v=20261221193530';
+import { compressImage } from './image.js?v=20261221193530';
 
-const APP_V = '20261221191159'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221193530'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -1511,7 +1511,7 @@ function ratingField(n) {
 }
 
 const formFoot = (saveLabel = 'Сохранить') =>
-  `<div class="save-prog" id="save-prog" hidden><div class="save-step" id="save-step"></div><div class="save-track"><i id="save-bar"></i></div></div>` +
+  `<div class="save-prog" id="save-prog" hidden><div class="save-step" id="save-step" role="status"></div><div class="save-track"><i id="save-bar"></i></div></div>` +
   `<div class="btn-row"><button class="btn tonal" data-form="cancel">Отмена</button><button class="btn filled" data-form="save" id="save-btn">${saveLabel}</button></div>`;
 
 /* Место: создать или изменить */
@@ -1678,6 +1678,7 @@ async function saveForm() {
     const prog = $('#save-prog');
     if (!prog) return;
     prog.hidden = false;
+    prog.classList.remove('err'); // «Повторить» после сбоя: полоса снова обычная
     $('#save-step').textContent = text;
     $('#save-bar').style.width = `${Math.max(6, Math.round((done / total) * 100))}%`;
     $('#save-btn').textContent = 'Сохраняю…';
@@ -1719,10 +1720,8 @@ async function saveForm() {
     step('Готово');
     if (f.type === 'place') dropDraft();
     await reload();
-    S.saving = false;
-    const ph = f.photos.filter((p) => p.uploaded).length;
     const title = f.type === 'place' ? (f.place ? 'Место сохранено' : 'Булавка на карте') : f.convert ? 'Теперь это наше место' : 'Визит сохранён';
-    showSaved(title, ph ? `и ${plural(ph, 'фото', 'фото', 'фото')}` : '', placeId);
+    showSaved(title, placeId);
   } catch (e) {
     S.saving = false;
     $('#sheet').classList.remove('saving');
@@ -1738,13 +1737,16 @@ async function saveForm() {
     console.warn("save", e);
   }
 }
-function showSaved(title, sub, placeId) {
-  const body = $('#sheet-body');
-  $('#sheet-foot').hidden = true;
-  $('#sheet-head').replaceChildren();
-  body.innerHTML = `<div class="saved-ok"><span class="saved-ic">${icon('check')}</span><h2 class="sheet-title" id="sheet-title">${esc(title)}</h2>${sub ? `<p class="note">${esc(sub)} сохранены</p>` : ''}</div>`;
+// «Сохранено» — в самой кнопке, без отдельного окна; следом форма становится карточкой места
+function showSaved(title, placeId) {
+  $('#save-step').textContent = title;
+  $('#save-prog').classList.add('ok');
+  const btn = $('#save-btn');
+  btn.classList.add('done');
+  btn.innerHTML = `${icon('check')}Готово`;
   vibrate(20);
   setTimeout(() => {
+    S.saving = false;
     $('#sheet').classList.remove('saving');
     openCard(placeId);
     const m = S.markers.get(placeId);
@@ -1754,7 +1756,7 @@ function showSaved(title, sub, placeId) {
       void el.offsetWidth;
       el.classList.add('pop');
     }
-  }, 1100);
+  }, 700);
 }
 async function saveVisitData(placeId, visit, o, f, onPhoto = () => {}, onPhotoDone = () => {}) {
   const data = { visited_on: o.visited_on, note: o.note || '', album_url: o.album_url || '', created_by: S.who };
