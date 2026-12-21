@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261220130825';
-import { buildStyle } from './map-style.js?v=20261220130825';
-import { parseLocation } from './links.js?v=20261220130825';
-import { compressImage } from './image.js?v=20261220130825';
+import { createStore, resetDemo } from './data.js?v=20261221111310';
+import { buildStyle } from './map-style.js?v=20261221111310';
+import { parseLocation } from './links.js?v=20261221111310';
+import { compressImage } from './image.js?v=20261221111310';
 
-const APP_V = '20261220130825'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221111310'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -1873,6 +1873,7 @@ function openSearch() {
       const b = e.target.closest('[data-sx], [data-sx-place], [data-sx-geo]');
       if (!b) return;
       if (b.dataset.sx === 'close') return closeSearch();
+      if (b.dataset.sx === 'retry') return onSearchInput(SX.q);
       if (b.dataset.sx === 'clear') {
         input.value = '';
         onSearchInput('');
@@ -1891,6 +1892,7 @@ function openSearch() {
   }
   el.hidden = false;
   S.searchOpen = true;
+  loadPlaceIndex();
   closeSheet();
   if (S.filterOpen) toggleFilterMenu(false);
   syncBack();
@@ -1914,16 +1916,63 @@ function onSearchInput(q) {
     SX.state = 'idle';
     return renderSearch();
   }
+  SX.ctl?.abort();
+  SX.geo = localSearch(q);
   SX.state = 'loading';
   renderSearch();
-  SX.timer = setTimeout(async () => {
-    SX.ctl?.abort();
-    const ctl = (SX.ctl = new AbortController());
-    const c = S.map ? S.map.getCenter() : { lat: CENTER[1], lng: CENTER[0] };
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&lat=${c.lat}&lon=${c.lng}&limit=8&bbox=68.5,40.6,70.7,42.0`;
+  loadPlaceIndex().then(() => {
+    if (SX.q !== q || SX.state === 'ok') return;
+    SX.geo = localSearch(q);
+    renderSearch();
+  });
+  SX.timer = setTimeout(() => searchOnline(q), 320);
+}
+// Свой список заведений Ташкента (scripts/places.mjs): ищет сразу и без чужого сервера.
+let placeIndex = null;
+let placeLoad = null;
+function loadPlaceIndex() {
+  placeLoad ||= fetch('data/places.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
+    .then((rows) => { placeIndex = rows.map((r) => ({ r, words: ' ' + norm(r[0] + ' ' + r[1]), first: norm(r[0]) })); })
+    .catch(() => { placeLoad = null; }); // в следующий раз попробуем снова
+  return placeLoad;
+}
+const TR = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ў: 'o', қ: 'k', ғ: 'g', ҳ: 'h' };
+// «Сафия», «Safia» и «Safiya» — одно и то же
+const norm = (s) => s.toLowerCase().replace(/[а-яёўқғҳ]/g, (c) => TR[c] ?? c).replace(/['’‘ʻʼ`"«»]/g, '').replace(/iya/g, 'ia').replace(/x/g, 'h').replace(/q|c(?!h)/g, 'k').replace(/[^a-z0-9]+/g, ' ').trim();
+const far = (a, c) => Math.hypot(a.lat - c.lat, (a.lng - c.lng) * 0.75);
+const mapCenter = () => (S.map ? S.map.getCenter() : { lat: CENTER[1], lng: CENTER[0] });
+function localSearch(q) {
+  const parts = norm(q).split(' ').filter(Boolean);
+  if (!placeIndex || !parts.length) return [];
+  const c = mapCenter();
+  const full = parts.join(' ');
+  return placeIndex
+    .filter((x) => parts.every((w) => x.words.includes(' ' + w)))
+    .map((x) => ({ x, s: (x.first.startsWith(full) ? 0 : 1) + far({ lat: x.r[5], lng: x.r[6] }, c) }))
+    .sort((a, b) => a.s - b.s)
+    .slice(0, 8)
+    .map(({ x: { r } }) => {
+      const [label, emoji] = poiKind(r[2], r[3]);
+      return { name: r[0], sub: [label, r[4]].filter(Boolean).join(' · '), emoji, lngLat: { lat: r[5], lng: r[6] } };
+    });
+}
+// Адреса и места вне Ташкента — Photon. На слабой сети запрос часто срывается, поэтому три попытки.
+async function searchOnline(q) {
+  const ctl = (SX.ctl = new AbortController());
+  const c = mapCenter();
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q.trim())}&lat=${c.lat}&lon=${c.lng}&limit=8&bbox=68.5,40.6,70.7,42.0`;
+  for (let i = 0; i < 3; i++) {
+    const one = new AbortController();
+    const stop = () => one.abort();
+    ctl.signal.addEventListener('abort', stop);
+    const t = setTimeout(stop, 6000);
     try {
-      const d = await (await fetch(url, { signal: ctl.signal })).json();
-      SX.geo = (d.features || []).map((f) => {
+      const r = await fetch(url, { signal: one.signal });
+      if (!r.ok) throw new Error('photon ' + r.status);
+      const d = await r.json();
+      if (ctl.signal.aborted) return;
+      const found = (d.features || []).map((f) => {
         const pr = f.properties || {};
         const street = [pr.street, pr.housenumber].filter(Boolean).join(', ');
         const [label, emoji] = poiKind(pr.osm_value, pr.osm_key);
@@ -1931,13 +1980,21 @@ function onSearchInput(q) {
         const [lng, lat] = f.geometry.coordinates;
         return { name, sub: [label, pr.name ? street : '', pr.district || pr.city].filter(Boolean).join(' · '), emoji, lngLat: { lng, lat } };
       });
+      const mine = localSearch(q);
+      SX.geo = [...mine, ...found.filter((g) => !mine.some((m) => far(m.lngLat, g.lngLat) < 0.002 && norm(m.name).split(' ')[0] === norm(g.name).split(' ')[0]))].slice(0, 12);
       SX.state = 'ok';
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      SX.state = 'error';
+      return renderSearch();
+    } catch {
+      if (ctl.signal.aborted) return;
+    } finally {
+      clearTimeout(t);
+      ctl.signal.removeEventListener('abort', stop);
     }
-    renderSearch();
-  }, 320);
+    await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+    if (ctl.signal.aborted) return;
+  }
+  SX.state = 'error';
+  renderSearch();
 }
 function renderSearch() {
   const q = SX.q.trim().toLowerCase();
@@ -1952,9 +2009,12 @@ function renderSearch() {
   if (q.length >= 2) {
     html += '<div class="sx-title">На карте</div>';
     if (SX.state === 'loading' && !SX.geo.length) html += '<p class="sx-note">Ищу…</p>';
-    else if (SX.state === 'error') html += '<p class="sx-note">Не получилось поискать — проверь интернет</p>';
+    else if (SX.state === 'error' && !SX.geo.length) html += '';
     else if (!SX.geo.length) html += '<p class="sx-note">Ничего не нашлось</p>';
     else html += SX.geo.map((g, i) => `<button type="button" class="sx-row" data-sx-geo="${i}"><span class="sx-emo">${esc(g.emoji)}</span><span class="sx-text"><b>${esc(g.name)}</b>${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span></button>`).join('');
+  }
+  if (q.length >= 2 && SX.state === 'error') {
+    html += `<p class="sx-note">${SX.geo.length ? 'Показал не всё: поиск адресов не ответил.' : 'Поиск по карте не ответил.'}</p><button type="button" class="btn tonal" data-sx="retry">Повторить</button>`;
   }
   if (!q) html = '<p class="sx-note">Найди кафе, адрес или одно из наших мест. Нажми на найденное — карта покажет, а добавить себе можно в один шаг.</p>';
   res.innerHTML = html;
