@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         web = WebView(this)
-        web.setBackgroundColor(Color.parseColor("#F1EFEC"))
+        web.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))
         setContentView(web)
 
         with(web.settings) {

@@ -10,7 +10,7 @@ const edit = (f, fn) => {
   const t = fn(s);
   if (t !== s) fs.writeFileSync(p, t);
 };
-const ver = (s) => s.replace(/(styles\.css|js\/[\w-]+\.js)(\?v=\w+)?(?=['"])/g, `$1?v=${V}`);
+const ver = (s) => s.replace(/((?:styles|tokens)\.css|js\/[\w-]+\.js)(\?v=\w+)?(?=['"])/g, `$1?v=${V}`);
 edit('index.html', ver);
 for (const f of fs.readdirSync(root + 'js')) {
   if (f.endsWith('.js')) edit('js/' + f, (s) => s.replace(/(from\s+'\.\/[\w-]+\.js)(\?v=\w+)?'/g, `$1?v=${V}'`));

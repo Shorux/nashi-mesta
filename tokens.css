@@ -1,0 +1,96 @@
+/* Числа стиля. Имена — общие (скилл /stil, tokens.css AvtoPrava24). Править только здесь.
+   Проверка контраста: python3 ~/.claude/skills/stil/scripts/tokens.py tokens.css --check
+   Свои у «Наших мест»: цвет марки «кофе», шрифт Manrope, золото особых мест и сердечки. */
+:root {
+  --bg: #ece8e0;              /* страница под листом */
+  --surface: #faf8f4;         /* лист, карточка */
+  --surface-alt: #eeeae2;     /* подложка внутри листа */
+  --text: #1c1815;
+  --text-subtle: #453b34;
+  --text-muted: #655a52;
+  --separator: #dfd9ce;
+  --field-line: #867a70;
+  --brand: #7a5233;
+  --brand-on: #ffffff;
+  --brand-soft: #f3dfcd;      /* выбранное на карте и в списках */
+  --brand-soft-on: #3a1e0a;
+  --info: #2560c4;
+  --warn: #a87b12;
+  --warn-text: #7d5a08;
+  --ok: #33703e;
+  --err: #b3261e;
+  --ref: #6a4cb0;             /* «хотим» — мысли и планы */
+  --ref-soft: #ebe3f8;
+  --ref-soft-on: #2a1560;
+  --gold: #d9a21f;            /* «особый момент» */
+  --gold-soft: #fbeab9;
+  --gold-soft-on: #4a3300;
+  --heart: #c2415d;
+  --scrim: rgba(0, 0, 0, .32);
+  --glass: rgba(255, 255, 255, .78);
+  --glass-soft: rgba(243, 223, 205, .92);
+  --shadow-float: 0 2px 6px rgba(0, 0, 0, .08), 0 8px 20px rgba(0, 0, 0, .10);
+
+  --font: 'Manrope', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-hero: 22px;
+  --fs-title: 17px;
+  --fs-body: 15px;
+  --fs-sub: 14px;
+  --fs-meta: 13px;
+  --fs-caption: 12px;
+  --fw-text: 400;
+  --fw-med: 500;
+  --fw-semi: 600;
+  --lh-text: 1.45;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  --tap-min: 48px;
+  --tap-dense: 44px;
+  /* Радиусы как в Figma: сторона / 3,7. В вебе сквиркл множит их на --k (1,85), дуга — нет. */
+  --radius-sheet: 28px;
+  --radius-card: 24px;
+  --radius-row: 20px;         /* строка-карточка от 72 */
+  --radius-field: 15px;       /* 56 */
+  --radius-btn: 14px;         /* 52 */
+  --radius-btn-m: 11.8px;     /* 44 */
+  --radius-chip: 9.7px;       /* 36, выбранный */
+  --k: 1;
+
+  --tap-dur: .12s;
+  --move-dur: .22s;
+  --move-ease: cubic-bezier(.2, .7, .3, 1);
+  --leave-dur: .16s;
+  --sheet-leave-dur: .2s;
+  --leave-ease: cubic-bezier(.4, 0, 1, 1);
+}
+[data-theme='dark'] {
+  --bg: #100e0d;
+  --surface: #1b1816;
+  --surface-alt: #2a2623;
+  --text: #f1ece7;
+  --text-subtle: #d0c7bf;
+  --text-muted: #aaa098;
+  --separator: #383230;
+  --field-line: #82776f;
+  --brand: #dba47a;
+  --brand-on: #24130a;
+  --brand-soft: #4a3222;
+  --brand-soft-on: #f8dcc4;
+  --info: #7db0f7;
+  --warn: #e8b864;
+  --warn-text: #e8b864;
+  --ok: #8dc494;
+  --err: #f08a83;
+  --ref: #b9a0ec;
+  --ref-soft: #37294f;
+  --ref-soft-on: #e6dbff;
+  --gold: #e3b548;
+  --gold-soft: #4a390f;
+  --gold-soft-on: #fbe3a0;
+  --heart: #ee7f97;
+  --scrim: rgba(0, 0, 0, .55);
+  --glass: rgba(27, 24, 22, .82);
+  --glass-soft: rgba(74, 50, 34, .94);
+  --shadow-float: 0 2px 6px rgba(0, 0, 0, .3), 0 8px 20px rgba(0, 0, 0, .35);
+}
+@supports (corner-shape: squircle) { :root { --k: 1.85; } }

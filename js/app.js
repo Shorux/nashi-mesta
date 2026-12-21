@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221111310';
-import { buildStyle } from './map-style.js?v=20261221111310';
-import { parseLocation } from './links.js?v=20261221111310';
-import { compressImage } from './image.js?v=20261221111310';
+import { createStore, resetDemo } from './data.js?v=20261221124441';
+import { buildStyle } from './map-style.js?v=20261221124441';
+import { parseLocation } from './links.js?v=20261221124441';
+import { compressImage } from './image.js?v=20261221124441';
 
-const APP_V = '20261221111310'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221124441'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -30,9 +30,13 @@ let barsDark = null;
 function syncBars() {
   if (!NMApp || !NMApp.bars) return;
   const v = document.getElementById('viewer');
-  const dark = !!((v && !v.hidden && !v.classList.contains('grid-mode')) || (S.sheetKind === 'card' && C.exp && C.hero));
+  const dark = isDark() || !!((v && !v.hidden && !v.classList.contains('grid-mode')) || (S.sheetKind === 'card' && C.exp && C.hero));
   if (dark !== barsDark) NMApp.bars((barsDark = dark));
 }
+
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+const themePref = () => { const t = localStorage.getItem('nm.theme'); return t === 'light' || t === 'dark' ? t : 'auto'; };
+const isDark = () => document.documentElement.dataset.theme === 'dark';
 
 /* ───────────── константы и состояние ───────────── */
 
@@ -184,7 +188,7 @@ async function startApp() {
   await initMap();
   await reload();
   maybeHint();
-  setTimeout(() => { if (!S.sheetKind && S.view === 'map') memoryOfDay(); }, 1500);
+  setTimeout(() => { if (!anyOpen()) memoryOfDay(); }, 1500); // не поверх открытого фильтра, поиска или листа
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
@@ -195,7 +199,7 @@ async function initMap() {
   $('#map-error').hidden = true;
   let style;
   try {
-    style = await buildStyle(variant(), layerPrefs());
+    style = await buildStyle(variant(), layerPrefs(), isDark());
   } catch {
     $('#map-error').hidden = false;
     return;
@@ -262,7 +266,7 @@ function metroIcon() {
   g.fillStyle = grad;
   g.fill();
   g.fillStyle = '#ffffff';
-  g.font = `800 ${14 * k}px Manrope, system-ui, sans-serif`;
+  g.font = `600 ${15 * k}px Manrope, system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText('M', size / 2, size / 2 + 0.8 * k);
@@ -525,7 +529,7 @@ function openCluster(ids) {
   if (!cam || cam.zoom >= 17.5 || S.map.getZoom() >= 17) {
     const rows = places.map((p) => `<button class="menu-item" data-open="${p.id}"><span class="menu-ic">${esc(p.emoji)}</span>
       <span class="menu-main"><b>${esc(p.title)}</b><span>${p.kind === 'were' ? plural(p.visits.length, 'визит', 'визита', 'визитов') : 'Хотим'}</span></span></button>`).join('');
-    return openSheet('add-menu', `<h2 class="sheet-title" id="sheet-title">${plural(places.length, 'место', 'места', 'мест')} здесь</h2><div class="menu" style="margin-top:14px">${rows}</div>`);
+    return openSheet('add-menu', `<h2 class="sheet-title" id="sheet-title">${plural(places.length, 'место', 'места', 'мест')} здесь</h2><div class="menu">${rows}</div>`);
   }
   S.map.easeTo({ ...cam, duration: 700 });
 }
@@ -731,8 +735,12 @@ function avgHearts(p) {
 
 function openSheet(kind, html, foot = '', { modal = false } = {}) {
   S.sheetKind = kind;
-  $('#sheet-body').innerHTML = html;
-  $('#sheet-body').scrollTop = 0;
+  const body = $('#sheet-body');
+  body.innerHTML = html;
+  // заголовок (у карточки — вместе со значком и метками) — в шапку листа, в один ряд с ✕
+  const title = body.querySelector(':scope > .sheet-title, :scope > .place-head, .otd-kicker');
+  $('#sheet-head').replaceChildren(...(title ? [title] : []));
+  body.scrollTop = 0;
   $('#sheet-foot').innerHTML = foot;
   $('#sheet-foot').hidden = !foot;
   $('#scrim').hidden = !modal;
@@ -805,9 +813,9 @@ window.addEventListener('popstate', () => {
 /* ───────────── карточка как в Яндекс Картах ─────────────
    Фото — полосой над листом. Лист открывается наполовину; тянешь вверх — раскрывается на весь экран,
    а фото растёт до большой шапки; тянешь вниз — обратно, ещё ниже — закрывается. */
-const OV = 40; // насколько лист заходит на фото (не меньше скругления листа)
-const HERO_HALF = 150;
-const HERO_FULL = 300;
+const OV = 52; // насколько лист заходит на фото (не меньше скругления листа)
+const HERO_HALF = 162;
+const HERO_FULL = 312;
 const C = { exp: false, off: 0, canExp: false, hero: false, cover: 0 };
 
 function setHero(p, photos) {
@@ -845,7 +853,7 @@ function cardLayout(keepExp = false) {
   const contentH = gripH + body.scrollHeight;
   const halfMax = H * (C.hero ? 0.5 : 0.62);
   const acts = body.querySelector('.actions');
-  const target = acts ? gripH + acts.offsetTop + acts.offsetHeight + 24 : halfMax;
+  const target = acts ? acts.offsetTop + acts.offsetHeight + 24 : halfMax; // offsetTop — уже от верха листа
   let half;
   if (contentH <= Math.max(halfMax, target)) {
     half = Math.min(contentH, sheetH);
@@ -1034,8 +1042,8 @@ async function openCard(id, { pick = false } = {}) {
   const photos = were ? placePhotos(p) : [];
   const tags = [
     were
-      ? `<span class="tag were"><span class="dot were" style="width:8px;height:8px;border-radius:50%"></span>Были · ${plural(p.visits.length, 'раз', 'раза', 'раз')}</span>`
-      : `<span class="tag want"><span class="dot want" style="width:8px;height:8px;border-radius:50%"></span>Хотим</span>`,
+      ? `<span class="tag were"><span class="dot were"></span>Были · ${plural(p.visits.length, 'раз', 'раза', 'раз')}</span>`
+      : `<span class="tag want"><span class="dot want"></span>Хотим</span>`,
     p.special ? `<span class="tag gold">${icon('star')}Особый момент</span>` : '',
   ].join('');
 
@@ -1049,7 +1057,7 @@ async function openCard(id, { pick = false } = {}) {
         <h2 class="place-title" id="sheet-title">${esc(p.title)}</h2>
         <div class="tags">${tags}</div>
       </div>
-      <button type="button" class="btn tonal icon-btn" data-act="edit" aria-label="Изменить место">${icon('edit')}</button>
+      <button type="button" class="round-btn" data-act="edit" aria-label="Изменить место">${icon('edit')}</button>
     </div>`;
   if (were) html += heartsCard(p);
   html += '<div class="actions">';
@@ -1064,7 +1072,7 @@ async function openCard(id, { pick = false } = {}) {
     html += p.visits.map(visitHtml).join('');
     html += '</div>';
   }
-  if (!were) html += `<p class="note" style="text-align:center">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
+  if (!were) html += `<p class="note card-tip">Когда сходите — нажмите «Мы сходили!», и место станет вашим</p>`;
   html += `<button class="btn danger-text delete-place" data-act="delete">${icon('delete', 's')}Удалить место</button>`;
   const keepExp = S.sheetKind === 'card' && $('#sheet').dataset.place === p.id && C.exp;
   setHero(p, photos);
@@ -1293,7 +1301,7 @@ function visitFields(v) {
   return `<div class="stack">
     <label class="field"><span class="field-label">Когда</span>
       <span class="field-row"><input type="date" name="visited_on" value="${esc(v.visited_on || today())}" max="${today()}" required></span></label>
-    <div class="field"><span class="field-label">Фото <span style="font-weight:500">· лучше 3–5 кадров</span></span>
+    <div class="field"><span class="field-label">Фото · лучше 3–5 кадров</span>
       <div class="photos-grid" id="photos-grid"></div></div>
     <label class="field"><span class="field-label">Что было</span>
       <span class="field-row"><textarea name="note" rows="3" maxlength="1000" placeholder="Пара тёплых слов об этом дне">${esc(v.note || '')}</textarea></span></label>
@@ -1331,7 +1339,7 @@ function openPlaceForm({ place = null, lngLat = null, prefill = null }) {
   if (S.draft) setDraftLook();
   const html = `
     <h2 class="sheet-title" id="sheet-title">${isNew ? 'Новое место' : 'Изменить место'}</h2>
-    <form id="the-form" class="stack" style="margin-top:16px" novalidate>
+    <form id="the-form" class="stack" novalidate>
       ${isNew ? `<div class="seg" role="radiogroup" aria-label="Что это">
         <button type="button" data-kind="were" class="${form.kind === 'were' ? 'on' : ''}" role="radio" aria-checked="${form.kind === 'were'}"><span class="dot were"></span>Были</button>
         <button type="button" data-kind="want" class="${form.kind === 'want' ? 'on' : ''}" role="radio" aria-checked="${form.kind === 'want'}"><span class="dot want"></span>Хотим</button>
@@ -1347,7 +1355,7 @@ function openPlaceForm({ place = null, lngLat = null, prefill = null }) {
       ${isNew ? `<div id="first-visit" ${form.kind === 'were' ? '' : 'hidden'}>
         <div class="section-title" style="margin-top:8px">Первый визит</div>
         ${visitFields({})}
-        <div style="margin-top:14px">${ratingField(0)}</div>
+        ${ratingField(0)}
       </div>` : ''}
     </form>`;
   form.saveLabel = 'Сохранить';
@@ -1377,8 +1385,8 @@ function openVisitForm(place, visit, { convert = false } = {}) {
   const title = convert ? 'Как всё прошло?' : visit ? 'Изменить визит' : 'Новый визит';
   const html = `
     <h2 class="sheet-title" id="sheet-title">${title}</h2>
-    <p class="note" style="margin-top:4px">${esc(place.emoji)} ${esc(place.title)}</p>
-    <form id="the-form" style="margin-top:16px" novalidate>
+    <p class="note">${esc(place.emoji)} ${esc(place.title)}</p>
+    <form id="the-form" novalidate>
       ${visitFields(visit || {})}
       <div style="margin-top:14px">${ratingField(form.hearts)}</div>
       ${visit ? `<button type="button" class="btn danger-text wide" style="margin-top:16px" id="del-visit">${icon('delete', 's')}Удалить визит</button>` : ''}
@@ -1541,6 +1549,7 @@ async function saveForm() {
 function showSaved(title, sub, placeId) {
   const body = $('#sheet-body');
   $('#sheet-foot').hidden = true;
+  $('#sheet-head').replaceChildren();
   body.innerHTML = `<div class="saved-ok"><span class="saved-ic">${icon('check')}</span><h2 class="sheet-title" id="sheet-title">${esc(title)}</h2>${sub ? `<p class="note">${esc(sub)} сохранены</p>` : ''}</div>`;
   vibrate(20);
   setTimeout(() => {
@@ -1640,7 +1649,7 @@ async function endMove(save) {
 function openAddMenu() {
   setView('map');
   const html = `
-    <h2 class="sheet-title" id="sheet-title" style="margin-bottom:16px">Поставить булавку</h2>
+    <h2 class="sheet-title" id="sheet-title">Поставить булавку</h2>
     <div class="menu">
       <button class="menu-item" data-add="here"><span class="menu-ic">${icon('here')}</span>
         <span class="menu-main"><b>Я здесь</b><span>Булавка там, где ты сейчас</span></span></button>
@@ -1667,8 +1676,8 @@ function addHere() {
 function openLinkForm() {
   const html = `
     <h2 class="sheet-title" id="sheet-title">Вставить ссылку</h2>
-    <p class="note" style="margin-top:4px">Поделись местом из карт и вставь сюда</p>
-    <form id="link-form" class="stack" style="margin-top:16px" novalidate>
+    <p class="note">Поделись местом из карт и вставь сюда</p>
+    <form id="link-form" class="stack" novalidate>
       <label class="field"><span class="field-label">Ссылка или координаты</span>
         <span class="field-row"><textarea name="link" rows="3" placeholder="https://maps.google.com/… или 41.31, 69.28"></textarea></span></label>
       <p class="form-error" id="link-error" role="alert"></p>
@@ -1695,20 +1704,24 @@ function openMe() {
   const v = variant();
   const html = `
     <div class="place-head">
-      <span class="avatar ${S.who === 'Шохида' ? 'h' : 's'}" style="width:56px;height:56px;border-radius:18px;font-size:28px">${face(S.who)}</span>
+      <span class="avatar big ${S.who === 'Шохида' ? 'h' : 's'}">${face(S.who)}</span>
       <div class="place-head-main"><h2 class="place-title">${S.who}</h2>
-        <p class="note" style="margin-top:2px;text-align:left">Сердечки ставятся от тебя</p></div>
+        <p class="note">Сердечки ставятся от тебя</p></div>
     </div>
-    <div class="menu" style="margin-top:20px">
+    <div class="paper"><div class="menu">
       <button class="menu-item" data-me="swap"><span class="menu-ic">${icon('swap')}</span>
         <span class="menu-main"><b>Я — ${other}</b><span>Сменить, кто держит телефон</span></span></button>
     </div>
+    <div class="section"><div class="section-title">Тема</div>
+      <div class="seg" role="radiogroup" aria-label="Тема">
+        ${[['auto', 'Авто'], ['light', 'Светлая'], ['dark', 'Тёмная']].map(([k, t]) => `<button type="button" data-theme-set="${k}" class="${k === themePref() ? 'on' : ''}" role="radio" aria-checked="${k === themePref()}">${t}</button>`).join('')}
+      </div></div>
     <div class="section"><div class="section-title">Вид карты</div>
       <div class="seg" role="radiogroup" aria-label="Вид карты">
         <button type="button" data-mapv="a" class="${v === 'a' ? 'on' : ''}" role="radio" aria-checked="${v === 'a'}">Чистая</button>
         <button type="button" data-mapv="b" class="${v === 'b' ? 'on' : ''}" role="radio" aria-checked="${v === 'b'}">Объёмная</button>
       </div></div>
-    <div class="menu" style="margin-top:20px">
+    <div class="section menu">
       ${store.mode === 'demo' ? `<button class="menu-item" data-me="reset"><span class="menu-ic">${icon('restore')}</span>
         <span class="menu-main"><b>Сбросить демо</b><span>Вернуть примеры мест</span></span></button>` : ''}
       ${store.mode !== 'demo' ? `<button class="menu-item" data-me="history"><span class="menu-ic">${icon('history')}</span>
@@ -1718,9 +1731,25 @@ function openMe() {
       <button class="menu-item" data-me="logout"><span class="menu-ic">${icon('logout')}</span>
         <span class="menu-main"><b>Выйти</b><span>Понадобится общий пароль</span></span></button>
     </div>
-    <p class="note credits">Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, данные © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a></p>`;
+    <p class="note credits">Карта: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, данные © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">участники OpenStreetMap</a></p></div>`;
   $('#me-body').innerHTML = html;
 }
+
+/* Тема: выбор хранится на телефоне; «Авто» идёт за системой. Карта перекрашивается на месте. */
+async function applyTheme() {
+  const t = themePref() === 'auto' ? (darkMq.matches ? 'dark' : 'light') : themePref();
+  if (document.documentElement.dataset.theme === t) return;
+  document.documentElement.dataset.theme = t;
+  $('meta[name=theme-color]').content = t === 'dark' ? '#100e0d' : '#ece8e0';
+  syncBars();
+  if (!S.map) return;
+  try {
+    S.map.setStyle(await buildStyle(variant(), layerPrefs(), isDark()));
+  } catch {
+    toast('Карта перекрасится, когда появится интернет');
+  }
+}
+darkMq.addEventListener('change', applyTheme);
 
 async function onMe(act) {
   if (act === 'swap') {
@@ -1855,7 +1884,7 @@ function openSearch() {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Поиск');
     el.innerHTML = `<div class="search-top">
-        <button type="button" class="btn tonal icon-btn" data-sx="close" aria-label="Закрыть поиск">${icon('prev')}</button>
+        <button type="button" class="round-btn" data-sx="close" aria-label="Закрыть поиск">${icon('prev')}</button>
         <div class="search-field"><input id="search-input" type="search" placeholder="Кафе, адрес или наше место" autocomplete="off" enterkeyhint="search" aria-label="Что найти">
         <button type="button" class="search-clear" data-sx="clear" aria-label="Очистить" hidden>${icon('close', 's')}</button></div>
       </div>
@@ -2057,6 +2086,11 @@ function bindUi() {
     const t = e.target;
     let b;
     if ((b = t.closest('[data-me]'))) return onMe(b.dataset.me);
+    if ((b = t.closest('[data-theme-set]'))) {
+      localStorage.setItem('nm.theme', b.dataset.themeSet);
+      applyTheme();
+      return openMe();
+    }
     if ((b = t.closest('[data-mapv]'))) {
       localStorage.setItem('nm.map', b.dataset.mapv);
       const u = new URL(location.href);
@@ -2066,7 +2100,7 @@ function bindUi() {
   });
   setupSheetSwipe();
   setupCardGestures();
-  body.addEventListener('click', (e) => {
+  const onSheetClick = (e) => {
     const t = e.target;
     let b;
     if ((b = t.closest('[data-ph], [data-grid], .thumbs img[data-path]'))) {
@@ -2150,7 +2184,9 @@ function bindUi() {
         openCard(f.place.id);
       });
     }
-  });
+  };
+  body.addEventListener('click', onSheetClick);
+  $('#sheet-head').addEventListener('click', onSheetClick);
   body.addEventListener('submit', (e) => {
     e.preventDefault();
     if (e.target.id === 'link-form') goLink();
@@ -2203,7 +2239,7 @@ function placeName(h) {
   return t ? t + ' · ' : '';
 }
 async function openHistory() {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История изменений</h2><p class="note" style="margin:4px 0 12px;text-align:left">Последние 100 изменений по всем местам</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">История изменений</h2><p class="note">Последние 100 изменений по всем местам</p><div id="hist-list"><p class="note">Загружаю…</p></div>`);
   try {
     const rows = await store.listHistory();
     for (const r of rows) if (r.entity === 'place' && (r.data || r.old)?.title) histTitles.set(r.place_id, (r.data || r.old).title);
@@ -2213,7 +2249,7 @@ async function openHistory() {
   }
 }
 async function openTrash() {
-  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note" style="margin:4px 0 12px;text-align:left">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
+  openSheet('me', `<h2 class="sheet-title" id="sheet-title">Корзина</h2><p class="note">Удалённое хранится 30 дней</p><div id="trash-list"><p class="note">Загружаю…</p></div>`);
   const draw = async () => {
     const rows = await store.listTrash();
     $('#trash-list').innerHTML = rows.length
@@ -2306,7 +2342,7 @@ function memoryOfDay() {
       <div class="otd-kicker">${icon('history', 's')}В этот день · ${esc(ago)}</div>
       ${ph ? '<img class="otd-img" id="otd-img" alt="">' : `<div class="otd-emoji">${esc(p.emoji)}</div>`}
       <h2 class="sheet-title" id="sheet-title">${esc(p.title)}</h2>
-      <p class="note" style="text-align:left;margin-top:4px">${esc(fmtDate(v.visited_on))}${v.note ? ' · ' + esc(v.note) : ''}</p>
+      <p class="note">${esc(fmtDate(v.visited_on))}${v.note ? ' · ' + esc(v.note) : ''}</p>
       <button class="btn filled wide" data-open="${p.id}" style="margin-top:16px">Открыть место</button>
     </div>`;
   openSheet('otd', html);

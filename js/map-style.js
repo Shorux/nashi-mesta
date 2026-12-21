@@ -43,6 +43,18 @@ const PALETTES = {
   },
 };
 
+// тёмная тема: те же роли, земля темнее дорог, вода и парки — приглушённые
+PALETTES['a-dark'] = {
+  bg: '#1a1816', park: '#22301f', green: '#1f2a1c', water: '#1c3446', sand: '#2a261d', special: '#201d1a', pitch: '#24331f',
+  caseMinor: '#151311', caseMajor: '#141210', roadMinor: '#322e2a', roadMid: '#3b3631', roadMajor: '#4a4238', roadMotor: '#5b4c38',
+  rail: '#38332e', building: '#24211e', buildingLine: '#2d2925', path: '#2b2724', runway: '#38332e',
+};
+PALETTES['b-dark'] = { ...PALETTES['a-dark'], extrusion: '#2e2a26' };
+const TEXT = {
+  light: { metro: '#2a62c9', halo: 'rgba(255,255,255,0.95)' },
+  dark: { name: '#c9beb4', water: '#86b2d4', metro: '#8ab6ff', halo: 'rgba(20,17,15,0.92)' },
+};
+
 const MAJOR = /(motorway|trunk_primary|secondary_tertiary|link)/;
 
 function setPaint(layer, key, value) {
@@ -50,8 +62,9 @@ function setPaint(layer, key, value) {
   layer.paint[key] = value;
 }
 
-export async function buildStyle(variant = 'a', groups = {}) {
-  const p = PALETTES[variant] || PALETTES.a;
+export async function buildStyle(variant = 'a', groups = {}, dark = false) {
+  const p = PALETTES[variant + (dark ? '-dark' : '')] || PALETTES.a;
+  const ink = dark ? TEXT.dark : TEXT.light;
   const res = await fetch(STYLE_URL);
   if (!res.ok) throw new Error('style ' + res.status);
   const style = await res.json();
@@ -71,6 +84,10 @@ export async function buildStyle(variant = 'a', groups = {}) {
       layer.metadata = { ...(layer.metadata || {}), 'nm:group': g };
       layer.layout = { ...(layer.layout || {}), visibility: vis(g) };
       if (layer.layout['text-field']) layer.layout['text-field'] = name;
+      if (dark) {
+        setPaint(layer, 'text-color', /water/.test(id) ? ink.water : ink.name);
+        setPaint(layer, 'text-halo-color', ink.halo);
+      }
       keep.push(layer);
       continue;
     }
@@ -96,13 +113,13 @@ export async function buildStyle(variant = 'a', groups = {}) {
     else if (id.startsWith('waterway')) setPaint(layer, 'line-color', p.water);
     else if (id.startsWith('aeroway')) {
       if (t === 'fill') setPaint(layer, 'fill-color', p.special);
-      else setPaint(layer, 'line-color', '#ffffff');
+      else setPaint(layer, 'line-color', p.runway || '#ffffff');
     } else if (t === 'line' && layer['source-layer'] === 'transportation') {
       const casing = id.endsWith('_casing');
       const tunnel = id.startsWith('tunnel');
       if (id.includes('rail')) setPaint(layer, 'line-color', p.rail);
       else if (id.includes('path_pedestrian')) {
-        setPaint(layer, 'line-color', casing ? p.caseMinor : '#fbfaf6');
+        setPaint(layer, 'line-color', casing ? p.caseMinor : p.path || '#fbfaf6');
       } else if (casing) {
         setPaint(layer, 'line-color', MAJOR.test(id) ? p.caseMajor : p.caseMinor);
         delete layer.paint['line-dasharray'];
@@ -159,8 +176,8 @@ export async function buildStyle(variant = 'a', groups = {}) {
     paint: {
       'icon-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 11.7, 1],
       'text-opacity': ['interpolate', ['linear'], ['zoom'], 11.9, 0, 12.6, 1],
-      'text-color': '#2a62c9',
-      'text-halo-color': 'rgba(255,255,255,0.95)',
+      'text-color': ink.metro,
+      'text-halo-color': ink.halo,
       'text-halo-width': 1.6,
       'text-halo-blur': 0.4,
     },
