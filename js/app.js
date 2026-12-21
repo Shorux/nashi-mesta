@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221185041';
-import { buildStyle } from './map-style.js?v=20261221185041';
-import { parseLocation } from './links.js?v=20261221185041';
-import { compressImage } from './image.js?v=20261221185041';
+import { createStore, resetDemo } from './data.js?v=20261221185434';
+import { buildStyle } from './map-style.js?v=20261221185434';
+import { parseLocation } from './links.js?v=20261221185434';
+import { compressImage } from './image.js?v=20261221185434';
 
-const APP_V = '20261221185041'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261221185434'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -254,6 +254,7 @@ async function startApp() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
+  setTimeout(warmList, 2500);
   window.__ready = true;
 }
 
@@ -760,6 +761,12 @@ function slideTabs(from, to, card) {
   if (page[to]) enter(page[to], [{ transform: off(dir) }, { transform: 'none' }], 260);
 }
 
+// первые миниатюры списка — заранее, чтобы вкладка открылась уже с фото
+function warmList() {
+  if (S.view !== 'map' || navigator.connection?.saveData) return;
+  renderList();
+}
+
 async function renderList() {
   const items = S.places
     .filter((p) => passes(p, true))
@@ -768,6 +775,7 @@ async function renderList() {
   const box = $('#list-items');
   clearTimeout(renderList.t);
   if (!S.loaded) {
+    renderList.html = '';
     const bad = reload.fails > 0;
     const html = bad
       ? `<div class="empty"><span class="empty-ic">${icon('history')}</span><b>${navigator.onLine ? 'Места не загрузились' : 'Нет интернета'}</b><button type="button" class="btn tonal" data-empty="retry">Повторить</button></div>`
@@ -780,13 +788,14 @@ async function renderList() {
     return;
   }
   if (!items.length) {
+    renderList.html = '';
     const any = S.places.some((p) => p.kind === 'were');
     box.innerHTML = any
       ? `<div class="empty"><span class="empty-ic">${icon('filter')}</span><b>Таких мест нет</b><button type="button" class="btn tonal" data-empty="all">Показать все</button></div>`
       : `<div class="empty"><span class="empty-ic">${icon('map')}</span><b>Здесь будут наши места</b><button type="button" class="btn tonal" data-empty="add">Добавить место</button></div>`;
     return;
   }
-  $('#list-items').innerHTML = items
+  const html = items
     .map((p) => {
       const v = lastVisit(p);
       const avg = avgHearts(p);
@@ -803,6 +812,9 @@ async function renderList() {
       </button>`;
     })
     .join('');
+  if (html === renderList.html) return; // те же места: фото уже на экране, не мигаем
+  renderList.html = html;
+  box.innerHTML = html;
   // все сразу, а не по очереди; фото ложится поверх значка, когда загрузилось
   for (const el of $$('.row-thumb[data-photo]')) {
     const path = el.dataset.photo;
@@ -2092,6 +2104,10 @@ function openSearch() {
   if (S.filterOpen) toggleFilterMenu(false);
   syncBack();
   renderSearch();
+  if (seen(r) && !calm.matches) {
+    enter($('#scrim'), FADE_IN, GROW);
+    for (const x of [$('.search-top', el), $('#search-res')]) x.animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.5 }, { opacity: 1 }], { duration: GROW });
+  }
   setTimeout(() => $('#search-input').focus(), 60);
 }
 function closeSearch() {
@@ -2099,6 +2115,7 @@ function closeSearch() {
   const el = $('#search');
   if (el && !el.hidden) {
     const r = $('#search-btn').getBoundingClientRect();
+    if (!$('#scrim').hidden) leave($('#scrim'), FADE_OUT, SHRINK);
     leave(el, seen(r) ? [{ clipPath: FULL }, { clipPath: clipTo(r, el, 18) }] : FADE_OUT, seen(r) ? SHRINK : 180);
   }
   $('#search-input')?.blur();
@@ -2117,6 +2134,12 @@ function onSearchInput(q) {
   SX.ctl?.abort();
   SX.geo = localSearch(q);
   SX.state = 'loading';
+  SX.slow = false;
+  clearTimeout(SX.wait);
+  SX.wait = setTimeout(() => {
+    SX.slow = true;
+    if (SX.q === q && SX.state === 'loading' && !SX.geo.length) renderSearch();
+  }, 400);
   renderSearch();
   loadPlaceIndex().then(() => {
     if (SX.q !== q || SX.state === 'ok') return;
@@ -2204,7 +2227,8 @@ function renderSearch() {
     html += '<div class="sx-title">Наши места</div>';
     html += own.map((p) => `<button type="button" class="sx-row" data-sx-place="${p.id}"><span class="sx-emo ${p.special ? 'special' : p.kind}">${esc(p.emoji)}</span><span class="sx-text"><b>${esc(p.title)}</b><small>${p.kind === 'were' ? 'Были' : 'Хотим'} · ${esc(kindLabel(p.emoji))}</small></span></button>`).join('');
   }
-  if (q.length >= 2) {
+  const quiet = SX.state === 'loading' && !SX.geo.length && !SX.slow; // первые 0,4 с молчим: иначе «Ищу…» мигает
+  if (q.length >= 2 && !quiet) {
     html += '<div class="sx-title">На карте</div>';
     if (SX.state === 'loading' && !SX.geo.length) html += '<p class="sx-note">Ищу…</p>';
     else if (SX.state === 'error' && !SX.geo.length) html += '';
