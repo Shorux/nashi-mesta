@@ -20,8 +20,8 @@
 //                     photos:[{ id, visit_id, path, position }] }],
 //           ratings:{ 'Шохрух': 1..5, 'Шохида': 1..5 } }
 
-import config from './config.js?v=20261221193530';
-import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261221193530';
+import config from './config.js?v=20261223113240';
+import { blobToDataUrl, placeholderPhoto } from './image.js?v=20261223113240';
 
 const uuid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -228,6 +228,19 @@ class DemoStore {
 
 /* ───────────── supabase ───────────── */
 
+// Библиотека входа лежит рядом с сайтом (vendor/): с чужого сервера она на слабой сети грузилась цепочкой запросов.
+let libP = null;
+function supabaseLib() {
+  if (window.supabase) return Promise.resolve(window.supabase);
+  return (libP ||= new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/supabase-2.121.0.js';
+    s.onload = () => ok(window.supabase);
+    s.onerror = () => { libP = null; s.remove(); no(new Error('Нет связи, попробуй ещё раз')); };
+    document.head.append(s);
+  }));
+}
+
 class SupabaseStore {
   constructor(cfg) {
     this.mode = 'supabase';
@@ -236,7 +249,7 @@ class SupabaseStore {
   }
   async client() {
     if (!this.sb) {
-      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+      const { createClient } = await supabaseLib();
       this.sb = createClient(this.cfg.supabaseUrl, this.cfg.supabaseAnonKey, {
         auth: { persistSession: true, autoRefreshToken: true },
         global: {

@@ -1,9 +1,9 @@
-import { createStore, resetDemo } from './data.js?v=20261221193530';
-import { buildStyle } from './map-style.js?v=20261221193530';
-import { parseLocation } from './links.js?v=20261221193530';
-import { compressImage } from './image.js?v=20261221193530';
+import { createStore, resetDemo } from './data.js?v=20261223113240';
+import { buildStyle } from './map-style.js?v=20261223113240';
+import { parseLocation } from './links.js?v=20261223113240';
+import { compressImage } from './image.js?v=20261223113240';
 
-const APP_V = '20261221193530'; // номер версии ставит scripts/stamp.mjs при выкладке
+const APP_V = '20261223113240'; // номер версии ставит scripts/stamp.mjs при выкладке
 
 /* ───────────── оболочка Android-приложения (android/) ─────────────
    Приложение рисует карту под строкой состояния и само говорит отступы системных панелей;
@@ -182,6 +182,13 @@ async function boot() {
   if (history.state && history.state.nm) history.replaceState(null, ''); // осталось от прошлой загрузки
   // вход сохранён на устройстве — не выкидываем на пароль из-за плохой сети (библиотека входа грузится из интернета)
   const saved = Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  const hasKey = () => Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+  if (store.mode !== 'demo' && saved && PEOPLE.includes(S.who)) {
+    // карту показываем сразу, вход проверяем рядом; ключ отозван — библиотека его сотрёт, тогда на пароль
+    startApp();
+    store.isSignedIn().then((ok) => { if (!ok && !hasKey()) { forgetPlaces(); location.reload(); } }).catch(() => {});
+    return;
+  }
   const signed = store.mode === 'demo' ? localStorage.getItem('nm.auth') === '1' : await store.isSignedIn().catch(() => saved);
   if (!signed) return showLogin();
   if (!PEOPLE.includes(S.who)) return showWho();
@@ -245,10 +252,12 @@ async function startApp() {
   $('#app').hidden = false;
   updateMe();
   bindUi();
+  recallPlaces(); // булавки прошлого раза — сразу, свежие подменят их
   const data = reload(); // список не ждёт карту
-  await initMap();
-  await data;
+  await initMap(); // карта создана; куски могут ещё ехать, булавки их не ждут
   renderMarkers();
+  await data;
+  await S.mapLoaded;
   maybeHint();
   setTimeout(() => { if (!anyOpen()) memoryOfDay(); }, 1500); // не поверх открытого фильтра, поиска или листа
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -258,15 +267,68 @@ async function startApp() {
   window.__ready = true;
 }
 
+// Долго нет карты — говорим об этом, а не показываем пустой фон.
+function mapWait(on) {
+  clearTimeout(mapWait.t);
+  clearTimeout(mapWait.t2);
+  const el = $('#map-wait');
+  el.hidden = true;
+  if (!on) return;
+  el.textContent = 'Загружаю карту…';
+  mapWait.t = setTimeout(() => (el.hidden = false), 1200);
+  mapWait.t2 = setTimeout(() => (el.textContent = 'Сеть слабая, карта ещё грузится…'), 10000);
+}
+
+/* Карта сама не повторяет сорванный запрос: описание плиток не дошло — фон остаётся пустым навсегда (23.12.2026).
+   Повторяем: описание — заново, отдельные плитки — по одной, с растущей паузой и сразу, когда вернулась сеть. */
+function retryTiles(map) {
+  const SRC = 'openmaptiles';
+  const lost = new Map();
+  let head = false, n = 0, t = 0;
+  const go = () => {
+    clearTimeout(t);
+    t = 0;
+    if (S.map !== map || !map.getSource(SRC)) return;
+    if (head) {
+      head = false;
+      const s = map.getSource(SRC);
+      s.setUrl(s.url);
+    } else if (lost.size) {
+      const ids = [...lost.values()];
+      lost.clear();
+      map.refreshTiles(SRC, ids);
+    }
+  };
+  map.on('error', (e) => {
+    if (e.sourceId !== SRC) return console.warn('карта:', e.error?.message);
+    const c = e.tile?.tileID?.canonical;
+    if (c) {
+      if (e.error?.status === 404) return; // такой плитки нет
+      lost.set(`${c.z}/${c.x}/${c.y}`, { z: c.z, x: c.x, y: c.y });
+    } else head = true;
+    if (!t) t = setTimeout(go, Math.min(20000, 1500 * 2 ** n++));
+  });
+  map.on('idle', () => { if (!t && !head && !lost.size) n = 0; });
+  addEventListener('online', () => { n = 0; go(); });
+}
+
 async function initMap() {
+  if (S.map || initMap.busy) return;
+  initMap.busy = true;
+  clearTimeout(initMap.t);
   $('#map-error').hidden = true;
+  mapWait(true);
   let style;
   try {
     style = await buildStyle(variant(), layerPrefs(), isDark());
   } catch {
+    initMap.busy = false;
+    mapWait(false);
     $('#map-error').hidden = false;
+    initMap.t = setTimeout(() => initMap().then(renderMarkers), 8000); // и сами пробуем снова
     return;
   }
+  initMap.busy = false;
   const b = variant() === 'b';
   const z = Number(params.get('z')) || 13;
   const pitch = Number(params.get('pitch')) || 0;
@@ -292,6 +354,17 @@ async function initMap() {
   map.on('styleimagemissing', (e) => {
     if (e.id === 'metro-m' && !map.hasImage('metro-m')) map.addImage('metro-m', metroIcon(), { pixelRatio: 3 });
   });
+  retryTiles(map);
+  // «загружена» — когда пришли плитки, а не когда карта сдалась после ошибки
+  S.mapLoaded = new Promise((r) => {
+    const see = () => {
+      if (!map.getSource('openmaptiles') || !map.isSourceLoaded('openmaptiles') || !map.querySourceFeatures('openmaptiles', { sourceLayer: 'transportation' }).length) return;
+      map.off('idle', see);
+      mapWait(false);
+      r();
+    };
+    map.on('idle', see);
+  });
   fixTapDragZoom(map);
   setupLongPress(map);
   setupLocate(map);
@@ -309,7 +382,7 @@ async function initMap() {
       map.touchZoomRotate?._tapDragZoom?.reset?.(); // касание ушло на закрытие, в жест зума его не считаем
     }
   });
-  await new Promise((r) => (map.loaded() ? r() : map.once('load', r)));
+  if (!map.isStyleLoaded()) await new Promise((r) => map.once('style.load', r));
 }
 
 /* Где я: синяя точка на карте. Сама включается, если доступ к месту уже дан; кнопка — показать и следить. */
@@ -473,6 +546,7 @@ function swallowNextClick() {
 }
 
 function maybeHint() {
+  if (!S.loaded) return; // места ещё не пришли — новичок ли это, неизвестно
   // уже ставил булавку сам (на этом устройстве или любом другом) — подсказка не нужна
   if (S.places.some((p) => p.created_by === S.who)) localStorage.setItem('nm.hint', '9');
   const n = Number(localStorage.getItem('nm.hint') || 0);
@@ -487,11 +561,27 @@ function maybeHint() {
 
 /* ───────────── данные ───────────── */
 
+// Места прошлого раза хранятся на телефоне: булавки и список видны сразу, даже без сети.
+const PLACES_KEY = 'nm.places.v1';
+function rememberPlaces() {
+  if (store.mode === 'demo') return;
+  try { localStorage.setItem(PLACES_KEY, JSON.stringify(S.places)); } catch {}
+}
+function recallPlaces() {
+  if (store.mode === 'demo') return;
+  try {
+    const list = JSON.parse(localStorage.getItem(PLACES_KEY));
+    if (Array.isArray(list) && list.length) { S.places = list; S.loaded = true; }
+  } catch {}
+}
+function forgetPlaces() { localStorage.removeItem(PLACES_KEY); }
+
 addEventListener('online', () => reload.fails && reload());
 async function reload() {
   try {
     S.places = await store.listPlaces();
     S.loaded = true;
+    rememberPlaces();
     reload.fails = 0;
   } catch (e) {
     // плохая сеть: говорим один раз и тихо пробуем снова, пока не загрузится
@@ -1964,6 +2054,7 @@ async function onMe(act) {
   } else if (act === 'logout') {
     await store.signOut();
     localStorage.removeItem('nm.auth');
+    forgetPlaces();
     location.reload();
   }
 }
@@ -2280,8 +2371,9 @@ function bindUi() {
   $('#move-cancel').onclick = () => endMove(false);
   $('#move-done').onclick = () => endMove(true);
   $('#map-retry').onclick = async () => {
+    reload();
     await initMap();
-    await reload();
+    renderMarkers();
   };
   $('#list-items').addEventListener('click', (e) => {
     const act = e.target.closest('[data-empty]')?.dataset.empty;

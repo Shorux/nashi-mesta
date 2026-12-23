@@ -62,12 +62,25 @@ function setPaint(layer, key, value) {
   layer.paint[key] = value;
 }
 
+// Стиль нужен раньше всего остального: на слабой сети пробуем трижды, удачный помним до закрытия.
+let styleP = null;
+async function loadStyle() {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(STYLE_URL, { signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error('style ' + res.status);
+      return await res.json();
+    } catch (e) {
+      if (i === 2) { styleP = null; throw e; }
+      await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+    }
+  }
+}
+
 export async function buildStyle(variant = 'a', groups = {}, dark = false) {
   const p = PALETTES[variant + (dark ? '-dark' : '')] || PALETTES.a;
   const ink = dark ? TEXT.dark : TEXT.light;
-  const res = await fetch(STYLE_URL);
-  if (!res.ok) throw new Error('style ' + res.status);
-  const style = await res.json();
+  const style = structuredClone(await (styleP ||= loadStyle()));
 
   // Подписи и значки — группами, каждую можно выключить (просьба 20.12.2026): заведения, названия, метро.
   const name = ['coalesce', ['get', 'name:ru'], ['get', 'name'], ['get', 'name_int']];

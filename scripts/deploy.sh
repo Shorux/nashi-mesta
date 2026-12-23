@@ -8,7 +8,7 @@ node scripts/stamp.mjs
 git add -A
 git commit -qm "$1
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 git push -q
 c=$(git rev-parse --short HEAD)
 for i in $(seq 1 30); do

@@ -27,10 +27,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap&subset=cyrillic" rel="stylesheet">
-  <link href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" rel="stylesheet">
-  <link href="tokens.css?v=20261221193530" rel="stylesheet">
-  <link href="styles.css?v=20261221193530" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap&subset=cyrillic" rel="stylesheet" crossorigin>
+  <link href="vendor/maplibre-gl-5.24.2.css" rel="stylesheet">
+  <link href="tokens.css?v=20261223113240" rel="stylesheet">
+  <link href="styles.css?v=20261223113240" rel="stylesheet">
 </head>
 <body>
   <!-- Вход -->
@@ -96,6 +96,7 @@
     </section>
 
     <div id="hint" class="hint" hidden>Зажми точку на карте, чтобы поставить булавку</div>
+    <div id="map-wait" class="hint" role="status" hidden>Загружаю карту…</div>
     <div id="map-error" class="map-error" hidden>
       <span>Карта не загрузилась</span>
       <button class="btn tonal" id="map-retry">Повторить</button>
@@ -190,7 +191,7 @@
     <symbol id="i-restore" viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18z"/></symbol>
   </svg>
 
-  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-  <script type="module" src="js/app.js?v=20261221193530"></script>
+  <script defer src="vendor/maplibre-gl-5.24.2.js"></script>
+  <script type="module" src="js/app.js?v=20261223113240"></script>
 </body>
 </html>
